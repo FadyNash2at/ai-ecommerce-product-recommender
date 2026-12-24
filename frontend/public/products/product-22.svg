@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg-22" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14532d" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <radialGradient id="glow-22" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#22c55e" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#22c55e" stop-opacity="0" />
+    </radialGradient>
+    <pattern id="grid-22" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-width="1" opacity="0.04" />
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="800" height="600" fill="url(#bg-22)" />
+  <rect width="800" height="600" fill="url(#grid-22)" />
+
+  <!-- Ambient Center Glow -->
+  <circle cx="400" cy="300" r="280" fill="url(#glow-22)" />
+
+  <!-- Product Vector Art -->
+  <g id="product-art">
+    
+            <!-- NATO Nylon Strap -->
+            <rect x="360" y="100" width="80" height="400" fill="#1e3a1e" stroke="#2d4a2d" stroke-width="2"/>
+            <line x1="400" y1="100" x2="400" y2="500" stroke="#f59e0b" stroke-width="6"/>
+            <!-- Steel Watch Bezel -->
+            <circle cx="400" cy="300" r="90" fill="#1e293b" stroke="#cbd5e1" stroke-width="10"/>
+            <!-- Matte Black Dial -->
+            <circle cx="400" cy="300" r="76" fill="#020617" stroke="#f59e0b" stroke-width="2"/>
+            <!-- Hour Markers -->
+            <line x1="400" y1="230" x2="400" y2="242" stroke="#f1f5f9" stroke-width="4"/>
+            <line x1="400" y1="358" x2="400" y2="370" stroke="#f1f5f9" stroke-width="4"/>
+            <line x1="330" y1="300" x2="342" y2="300" stroke="#f1f5f9" stroke-width="4"/>
+            <line x1="458" y1="300" x2="470" y2="300" stroke="#f1f5f9" stroke-width="4"/>
+            <!-- Watch Hands -->
+            <line x1="400" y1="300" x2="370" y2="260" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+            <line x1="400" y1="300" x2="430" y2="250" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+            <line x1="400" y1="300" x2="400" y2="340" stroke="#f59e0b" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="400" cy="300" r="6" fill="#f59e0b"/>
+            <!-- Crown -->
+            <rect x="495" y="290" width="14" height="20" rx="3" fill="#cbd5e1"/>
+        
+  </g>
+
+  <!-- Category &amp; Brand Badge Top Left -->
+  <g transform="translate(40, 40)">
+    <rect width="140" height="32" rx="16" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+    <text x="70" y="21" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#f59e0b" text-anchor="middle" letter-spacing="1">
+      FASHION &amp; ACCESSORIES
+    </text>
+  </g>
+
+  <!-- Watermark Subtitle Bottom -->
+  <text x="400" y="550" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="500" fill="rgba(255,255,255,0.4)" text-anchor="middle" letter-spacing="2">
+    AUTOMATIC CALIBER MECHANICAL
+  </text>
+</svg>

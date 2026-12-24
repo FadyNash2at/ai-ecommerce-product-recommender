@@ -1,0 +1,43 @@
+from typing import List, Union
+import os
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, field_validator
+
+
+class Settings(BaseSettings):
+    PROJECT_NAME: str = "E-Commerce Product Recommender API"
+    VERSION: str = "1.0.0"
+    API_PREFIX: str = "/api"
+
+    DATABASE_URL: str = Field(
+        default="sqlite+aiosqlite:///./ecommerce.db",
+        description="Async database connection string"
+    )
+    GEMINI_API_KEY: str = Field(
+        default="",
+        description="Google Gemini Studio API Key"
+    )
+    GEMINI_MODEL: str = Field(
+        default="gemini-3.5-flash-lite",
+        description="Gemini model identifier"
+    )
+    CORS_ORIGINS: Union[str, List[str]] = Field(
+        default=["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173", "http://127.0.0.1:3000", "http://localhost:80"],
+        description="Allowed origins for CORS"
+    )
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
+        if isinstance(v, str):
+            return [origin.strip() for origin in v.split(",") if origin.strip()]
+        return v
+
+    model_config = SettingsConfigDict(
+        env_file=(".env", "../.env"),
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore",
+    )
+
+
+settings = Settings()

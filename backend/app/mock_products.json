@@ -1,0 +1,709 @@
+[
+  {
+    "id": 1,
+    "title": "AuraSound ANC Wireless Headphones",
+    "description": "Active noise-cancelling over-ear headphones with 40-hour battery life, high-resolution audio drivers, and ultra-plush memory foam earcups.",
+    "price": 199.99,
+    "category": "Electronics",
+    "image_url": "/products/product-1.svg",
+    "rating": 4.8,
+    "rating_count": 342,
+    "tags": [
+      "audio",
+      "wireless",
+      "noise-cancelling",
+      "music",
+      "bluetooth"
+    ],
+    "brand": "AuraSound",
+    "specs": {
+      "Brand": "AuraSound",
+      "Model": "Aura-ANC 400",
+      "Color": "Matte Obsidian Black",
+      "Type": "Over-Ear Wireless Headphones",
+      "Noise Cancellation": "Hybrid Active Noise Cancellation (40dB depth)",
+      "Battery Life": "40 Hours (ANC On) / 60 Hours (ANC Off)",
+      "Charging": "Fast USB-C (10 mins = 5 hrs playback)",
+      "Drivers": "40mm Custom High-Res Neodymium Audio Drivers",
+      "Connectivity": "Bluetooth 5.3 (Multipoint) & 3.5mm AUX",
+      "Weight": "260g",
+      "Warranty": "2-Year Manufacturer Warranty"
+    }
+  },
+  {
+    "id": 2,
+    "title": "Apex Pulse Smartwatch Pro",
+    "description": "Aerospace-grade titanium GPS smartwatch featuring continuous heart rate, SpO2 tracking, sleep stages, and 14-day battery reserve.",
+    "price": 249.5,
+    "category": "Electronics",
+    "image_url": "/products/product-2.svg",
+    "rating": 4.7,
+    "rating_count": 218,
+    "tags": [
+      "smartwatch",
+      "fitness",
+      "wearables",
+      "health",
+      "waterproof"
+    ],
+    "brand": "Apex",
+    "specs": {
+      "Brand": "Apex Wearables",
+      "Model": "Pulse Pro GPS",
+      "Case Material": "Grade 5 Aerospace Titanium with Ceramic Backing",
+      "Display": "1.43-inch Always-On Ultra AMOLED (466 x 466, 1000 nits)",
+      "Battery Life": "Up to 14 Days (Typical Usage) / 48 Hours Dual-Band GPS",
+      "Water Resistance": "5 ATM / 50 Meters Depth Rating",
+      "Sensors": "Continuous Heart Rate, SpO2 Blood Oxygen, ECG, Skin Temp",
+      "Connectivity": "Bluetooth 5.2, BLE, NFC Payments",
+      "Strap": "22mm Quick-Release Fluororubber Sport Band",
+      "Warranty": "1-Year International Warranty"
+    }
+  },
+  {
+    "id": 3,
+    "title": "KeyCraft Mechanical Wireless Keyboard",
+    "description": "Compact 75% mechanical keyboard with hot-swappable tactile switches, RGB per-key backlighting, and CNC aluminum casing.",
+    "price": 139.0,
+    "category": "Electronics",
+    "image_url": "/products/product-3.svg",
+    "rating": 4.9,
+    "rating_count": 512,
+    "tags": [
+      "keyboard",
+      "gaming",
+      "productivity",
+      "mechanical",
+      "desk-setup"
+    ],
+    "brand": "KeyCraft",
+    "specs": {
+      "Brand": "KeyCraft Studios",
+      "Model": "Craft-75 Wireless",
+      "Layout": "75% Compact (84 Keys + CNC Rotary Volume Knob)",
+      "Switch Type": "Gateron G Pro 3.0 Tactile Brown (Hot-Swappable 3/5-pin)",
+      "Keycaps": "Double-Shot PBT Cherry Profile",
+      "Connectivity": "Triple-Mode (2.4GHz Dongle, Bluetooth 5.1, Detachable USB-C)",
+      "Battery": "4,000 mAh Rechargeable (Up to 200 hours with RGB off)",
+      "Lighting": "Per-Key South-Facing RGB with 18 dynamic lighting modes",
+      "Case": "Solid CNC Anodized Aluminum Top & Bottom Frame",
+      "Warranty": "1-Year Limited Hardware Warranty"
+    }
+  },
+  {
+    "id": 4,
+    "title": "ErgoGlide Vertical Ergonomic Mouse",
+    "description": "Scientifically contoured vertical wireless mouse designed to reduce wrist fatigue and promote natural neutral forearm posture.",
+    "price": 69.99,
+    "category": "Electronics",
+    "image_url": "/products/product-4.svg",
+    "rating": 4.6,
+    "rating_count": 184,
+    "tags": [
+      "mouse",
+      "ergonomic",
+      "productivity",
+      "wireless",
+      "office"
+    ],
+    "brand": "ErgoGlide",
+    "specs": {
+      "Brand": "ErgoGlide",
+      "Model": "Vertical Pro V3",
+      "Ergonomic Angle": "57-degree natural handshake wrist posture",
+      "Sensor": "High-Precision Optical Sensor (800 - 4000 DPI adjustable)",
+      "Buttons": "6 Programmable Silent-Click Buttons + Precision Scroll Wheel",
+      "Connectivity": "Dual Bluetooth 5.0 + 2.4GHz Wireless Nano Receiver",
+      "Battery": "Rechargeable 500mAh Li-ion (Up to 90 days per charge)",
+      "Compatibility": "Windows 10/11, macOS, iPadOS, ChromeOS, Linux",
+      "Weight": "120g",
+      "Warranty": "2-Year Manufacturer Guarantee"
+    }
+  },
+  {
+    "id": 5,
+    "title": "SoundPebble 360 Bluetooth Speaker",
+    "description": "Rugged IP67 waterproof portable speaker delivering punchy 360-degree bass, 20 hours playtime, and integrated carabiner clip.",
+    "price": 79.95,
+    "category": "Electronics",
+    "image_url": "/products/product-5.svg",
+    "rating": 4.5,
+    "rating_count": 145,
+    "tags": [
+      "speaker",
+      "portable",
+      "waterproof",
+      "audio",
+      "outdoor"
+    ],
+    "brand": "SoundPebble",
+    "specs": {
+      "Brand": "SoundPebble",
+      "Model": "Pebble 360 Gen-2",
+      "Power Output": "30W RMS Dual Neodymium Drivers with Dual Passive Bass Radiators",
+      "Waterproof Rating": "IP67 Dustproof, Sandproof, & Fully Submersible",
+      "Battery Playtime": "Up to 20 Hours Continuous Playback",
+      "Charging": "USB-C Quick Charge (3 Hours Full Charge)",
+      "Special Features": "True Wireless Stereo Pairing, Integrated Mic for Speakerphone",
+      "Dimensions": "180 x 75 x 75 mm",
+      "Weight": "540g",
+      "Warranty": "18-Month Global Replacement Warranty"
+    }
+  },
+  {
+    "id": 6,
+    "title": "Horizon 4K Action Camera Ultra",
+    "description": "Dual-screen action camera recording buttery-smooth 4K 60fps video with 6-axis electronic image stabilization and 30m dive shell.",
+    "price": 219.0,
+    "category": "Electronics",
+    "image_url": "/products/product-6.svg",
+    "rating": 4.6,
+    "rating_count": 92,
+    "tags": [
+      "camera",
+      "action",
+      "4k",
+      "travel",
+      "sports"
+    ],
+    "brand": "Horizon Optics",
+    "specs": {
+      "Brand": "Horizon",
+      "Model": "UltraCam 4K-60",
+      "Video Quality": "4K at 60fps / 2.7K at 120fps / 1080p at 240fps slow-motion",
+      "Photo Resolution": "24 Megapixels RAW + JPEG",
+      "Stabilization": "HorizonSteady 6-Axis Hyper Electronic Image Stabilization",
+      "Displays": "Dual Touchscreens (2.27\" Rear Screen + 1.4\" Front Vlog Screen)",
+      "Waterproofing": "10m Bare Metal Waterproof / 30m with Hard Dive Shell",
+      "Battery": "1,720 mAh Cold-Weather Battery (Up to 110 mins 4K recording)",
+      "Warranty": "1-Year Hardware Protection Plan"
+    }
+  },
+  {
+    "id": 7,
+    "title": "Heritage Full-Grain Leather Backpack",
+    "description": "Handcrafted vegetable-tanned leather backpack featuring a padded 16-inch laptop compartment and solid brass hardware.",
+    "price": 185.0,
+    "category": "Fashion",
+    "image_url": "/products/product-7.svg",
+    "rating": 4.9,
+    "rating_count": 178,
+    "tags": [
+      "bag",
+      "leather",
+      "laptop",
+      "fashion",
+      "travel"
+    ],
+    "brand": "Heritage Leather Co.",
+    "specs": {
+      "Brand": "Heritage",
+      "Model": "Nomad Full-Grain Rucksack",
+      "Material": "100% Full-Grain Vegetable-Tanned Italian Cowhide",
+      "Lining": "Heavyweight 12oz Waxed Cotton Canvas",
+      "Laptop Compartment": "Dedicated Shock-Padded Sleeve for Laptops up to 16 inches",
+      "Hardware": "Solid Cast Antiqued Brass Buckles & YKK Heavy-Duty Zippers",
+      "Dimensions": "42 x 31 x 15 cm (Capacity: 22 Liters)",
+      "Weight": "1.35 kg",
+      "Warranty": "Lifetime Craftsmanship Guarantee"
+    }
+  },
+  {
+    "id": 8,
+    "title": "Urban Nomad Classic Denim Jacket",
+    "description": "Vintage washed 13.5oz selvedge cotton denim jacket cut in a tailored silhouette with antique copper rivet buttons.",
+    "price": 110.0,
+    "category": "Fashion",
+    "image_url": "/products/product-8.svg",
+    "rating": 4.7,
+    "rating_count": 230,
+    "tags": [
+      "apparel",
+      "denim",
+      "jacket",
+      "casual",
+      "vintage"
+    ],
+    "brand": "Urban Nomad",
+    "specs": {
+      "Brand": "Urban Nomad",
+      "Model": "Classic Selvedge Trucker",
+      "Material": "100% Organic 13.5oz Raw Indigo Selvedge Denim",
+      "Fit": "Tailored Regular Fit with Waist Button Adjusters",
+      "Pockets": "2 Buttoned Chest Flap Pockets + 2 Side Welt Handwarmer Pockets",
+      "Hardware": "Custom Antiqued Copper Rivets and Shank Buttons",
+      "Care Instructions": "Cold wash inside out, hang dry to develop custom fade patinas",
+      "Origin": "Ethically Milled and Handcrafted in Portugal",
+      "Warranty": "1-Year Quality Guarantee"
+    }
+  },
+  {
+    "id": 9,
+    "title": "CloudStrider Breathable Running Shoes",
+    "description": "Ultra-lightweight road running shoes with responsive nitrogen-infused foam cushioning and recycled engineered mesh upper.",
+    "price": 129.99,
+    "category": "Fashion",
+    "image_url": "/products/product-9.svg",
+    "rating": 4.8,
+    "rating_count": 420,
+    "tags": [
+      "footwear",
+      "running",
+      "sneakers",
+      "fitness",
+      "comfort"
+    ],
+    "brand": "CloudStrider",
+    "specs": {
+      "Brand": "CloudStrider Athletics",
+      "Model": "AeroBreeze Pro Running Shoe",
+      "Upper Material": "Multi-Zone Engineered Jacquard Breathable Mesh",
+      "Midsole Foam": "Dual-Density CloudCushion High-Rebound EVA Foam",
+      "Outsole": "High-Abrasion Carbon Rubber with Wet-Traction Grip",
+      "Drop": "8mm Heel-to-Toe Offset (30mm Heel / 22mm Forefoot)",
+      "Insole": "Removable Ergonomic OrthoLite Antibacterial Foam",
+      "Weight": "240g per shoe (US Men's 9.0)",
+      "Warranty": "300-Mile Road Performance Guarantee"
+    }
+  },
+  {
+    "id": 10,
+    "title": "Solarium Polarized Aviator Sunglasses",
+    "description": "Featherlight polarized sunglasses with glare-reducing UV400 TAC lenses and stainless steel spring hinges.",
+    "price": 89.0,
+    "category": "Fashion",
+    "image_url": "/products/product-10.svg",
+    "rating": 4.5,
+    "rating_count": 89,
+    "tags": [
+      "eyewear",
+      "sunglasses",
+      "summer",
+      "accessories",
+      "uv-protection"
+    ],
+    "brand": "Solarium",
+    "specs": {
+      "Brand": "Solarium Optics",
+      "Model": "AeroFlight Aviator Polarized",
+      "Frame Material": "Ultra-Lightweight Aerospace Titanium with Spring Hinges",
+      "Lens Technology": "Tri-Acetate Cellulose (TAC) 7-Layer Polarized HD Lenses",
+      "UV Protection": "100% UV400 Protection (Blocks UVA, UVB, & UVC)",
+      "Dimensions": "Lens: 58mm | Bridge: 14mm | Temple Length: 140mm",
+      "Weight": "19 grams (Featherweight All-Day Comfort)",
+      "Accessories": "Custom Hard Leather Protective Case & Microfiber Cleaning Cloth",
+      "Warranty": "Lifetime Frame Replacement Guarantee"
+    }
+  },
+  {
+    "id": 11,
+    "title": "Artisan Pour-Over Ceramic Coffee Maker",
+    "description": "Double-walled matte ceramic dripper set with heat-resistant borosilicate glass carafe and precision micro-mesh steel filter.",
+    "price": 54.0,
+    "category": "Home & Living",
+    "image_url": "/products/product-11.svg",
+    "rating": 4.9,
+    "rating_count": 310,
+    "tags": [
+      "coffee",
+      "kitchen",
+      "pour-over",
+      "ceramic",
+      "breakfast"
+    ],
+    "brand": "Artisan Craft",
+    "specs": {
+      "Brand": "Artisan Craft Co.",
+      "Model": "Barista Pour-Over Dripper Set",
+      "Material": "High-Fire Matte Ceramic with Heat-Resistant Borosilicate Carafe",
+      "Capacity": "600ml / 20 oz (Serves 2-4 Cups)",
+      "Filter Compatibility": "Standard V60 02 Paper or Reusable Stainless Mesh Filters",
+      "Collar": "Natural Insulated Acacia Wood Grip with Genuine Leather Tie",
+      "Cleaning": "Dishwasher-Safe Glass Carafe and Ceramic Dripper Cone",
+      "Heat Retention": "Thick Ceramic Walls Maintain Optimal 195°-205°F Brewing Temp",
+      "Warranty": "2-Year Thermal Integrity Guarantee"
+    }
+  },
+  {
+    "id": 12,
+    "title": "Nordic Wood Aroma Diffuser & Humidifier",
+    "description": "Ultrasonic cool mist humidifier with natural walnut grain cover, warm ambient lighting, and whisper-quiet auto-shutoff.",
+    "price": 48.5,
+    "category": "Home & Living",
+    "image_url": "/products/product-12.svg",
+    "rating": 4.6,
+    "rating_count": 164,
+    "tags": [
+      "home",
+      "aromatherapy",
+      "diffuser",
+      "wellness",
+      "relaxation"
+    ],
+    "brand": "Nordic Living",
+    "specs": {
+      "Brand": "Nordic Living",
+      "Model": "ZenMist Ultrasonic Wood Diffuser",
+      "Capacity": "400ml Large Water Reservoir",
+      "Cover Material": "Hand-Turned Natural Light Beechwood & Frosted Glass",
+      "Mist Modes": "Continuous Mist (8 Hours) / Intermittent Pulse (16 Hours)",
+      "Lighting": "7 Ambient Soothing Mood LED Colors with Warm Candle Flicker",
+      "Safety": "Waterless Automatic Safety Shut-Off Sensor",
+      "Noise Level": "Whisper-Quiet Ultrasonic Transducer (< 20dB)",
+      "Coverage": "Rooms up to 350 sq. ft.",
+      "Warranty": "2-Year Replacement Warranty"
+    }
+  },
+  {
+    "id": 13,
+    "title": "Lumina Smart LED Desk Lamp",
+    "description": "Minimalist architectural task lamp with touch slider dimming, adjustable color temperatures, and built-in 15W wireless phone charger.",
+    "price": 75.0,
+    "category": "Home & Living",
+    "image_url": "/products/product-13.svg",
+    "rating": 4.7,
+    "rating_count": 215,
+    "tags": [
+      "lighting",
+      "desk",
+      "smart-home",
+      "minimalist",
+      "office"
+    ],
+    "brand": "Lumina Lux",
+    "specs": {
+      "Brand": "Lumina Lux",
+      "Model": "Balance Halo Smart Desk Lamp",
+      "Light Source": "High-CRI 95+ Flicker-Free Eye-Care LED Array (50,000 Hours)",
+      "Brightness": "100 to 1200 Lumens Smooth Touch Dimming",
+      "Color Temperature": "Tunable from 2700K Warm Amber to 6500K Crisp Daylight",
+      "Wireless Charger": "Integrated 15W Qi Fast Wireless Charging Base + USB-A Port",
+      "Controls": "Capacitive Touch Slider with 45-min Pomodoro Study Timer",
+      "Construction": "Aviation-Grade Anodized Brushed Aluminum Dual-Hinge Arm",
+      "Warranty": "3-Year Luminaire Guarantee"
+    }
+  },
+  {
+    "id": 14,
+    "title": "Cast Iron Chef Skillet 12-inch",
+    "description": "Pre-seasoned heavy-duty cast iron frying pan engineered for unbeatable thermal retention and restaurant-grade searing.",
+    "price": 62.0,
+    "category": "Home & Living",
+    "image_url": "/products/product-14.svg",
+    "rating": 4.8,
+    "rating_count": 390,
+    "tags": [
+      "cookware",
+      "kitchen",
+      "cast-iron",
+      "cooking",
+      "pan"
+    ],
+    "brand": "ChefCraft",
+    "specs": {
+      "Brand": "ChefCraft Foundry",
+      "Model": "Heritage Pre-Seasoned Skillet 12-inch",
+      "Material": "Heavy-Gauge Virgin Cast Iron",
+      "Seasoning": "Pre-Seasoned with 100% Natural Organic Flaxseed Oil",
+      "Diameter": "12.0 Inches (30.5 cm) Cooking Surface with Dual Pour Spouts",
+      "Heat Tolerance": "Safe up to 650°F (343°C)",
+      "Cooktop Compatibility": "Induction, Gas, Electric, Ceramic, Campfire, & Oven",
+      "Handle": "Ergonomic Long Handle with Helper Loop Handle",
+      "Weight": "3.4 kg",
+      "Warranty": "Lifetime Heirloom Guarantee"
+    }
+  },
+  {
+    "id": 15,
+    "title": "Zenith Non-Slip Alignment Yoga Mat",
+    "description": "Eco-friendly natural tree rubber yoga mat with laser-etched body alignment guides and slip-resistant polyurethane top layer.",
+    "price": 68.0,
+    "category": "Fitness & Outdoors",
+    "image_url": "/products/product-15.svg",
+    "rating": 4.9,
+    "rating_count": 270,
+    "tags": [
+      "yoga",
+      "fitness",
+      "mat",
+      "exercise",
+      "pilates"
+    ],
+    "brand": "Zenith Fitness",
+    "specs": {
+      "Brand": "Zenith",
+      "Model": "ProAlign Studio Alignment Mat",
+      "Material": "100% Eco-Friendly Biodegradable Tree Rubber + Non-Slip Polyurethane",
+      "Thickness": "5mm High-Density Joint-Protective Cushioning",
+      "Dimensions": "183 x 68 cm (Extra Long & Wide)",
+      "Alignment System": "Laser-Etched Central Body Alignment Guide Lines",
+      "Grip Performance": "Sweat-Activated Wet & Dry Non-Slip Traction",
+      "Weight": "2.7 kg",
+      "Accessories": "Custom Heavy-Duty Cotton Carry Strap Included",
+      "Warranty": "Lifetime Anti-Flake Guarantee"
+    }
+  },
+  {
+    "id": 16,
+    "title": "HydroPro Insulated 32oz Water Bottle",
+    "description": "Triple-vacuum insulated 18/8 stainless steel thermal flask keeping beverages freezing cold for 24 hours or piping hot for 12.",
+    "price": 38.0,
+    "category": "Fitness & Outdoors",
+    "image_url": "/products/product-16.svg",
+    "rating": 4.8,
+    "rating_count": 612,
+    "tags": [
+      "hydration",
+      "bottle",
+      "insulated",
+      "gym",
+      "hiking"
+    ],
+    "brand": "HydroPro",
+    "specs": {
+      "Brand": "HydroPro Gear",
+      "Model": "ThermoShield 32oz Wide-Mouth",
+      "Capacity": "32 Fluid Ounces (950 ml)",
+      "Insulation": "TempLock Triple-Wall Vacuum with Copper Thermal Barrier",
+      "Temperature Retention": "Keeps Liquids Icy Cold for 24+ Hours, Piping Hot for 12+ Hours",
+      "Material": "18/8 Pro-Grade Food Stainless Steel (BPA & Toxin Free)",
+      "Lid": "Leakproof Insulated Flex Chug Cap with Carry Handle",
+      "Coating": "Durable Matte ColorLast Powder Coat (Sweat-Free Exterior)",
+      "Care": "100% Dishwasher Safe",
+      "Warranty": "Lifetime Thermal Performance Warranty"
+    }
+  },
+  {
+    "id": 17,
+    "title": "TrailBlaze Ultralight Camping Hammock",
+    "description": "Tear-resistant 210T parachute nylon portable double hammock packed with tree-friendly daisy-chain straps and heavy-duty carabiners.",
+    "price": 42.5,
+    "category": "Fitness & Outdoors",
+    "image_url": "/products/product-17.svg",
+    "rating": 4.7,
+    "rating_count": 133,
+    "tags": [
+      "camping",
+      "hammock",
+      "outdoor",
+      "hiking",
+      "travel"
+    ],
+    "brand": "TrailBlaze",
+    "specs": {
+      "Brand": "TrailBlaze Outdoors",
+      "Model": "CloudNest Ultralight Double Hammock",
+      "Fabric": "Heavy-Duty 210T Tear-Resistant Parachute Diamond Ripstop Nylon",
+      "Weight Capacity": "500 lbs (226 kg) Safe Load Rating",
+      "Dimensions": "300 x 200 cm (Fits 2 adults comfortably)",
+      "Suspension": "2x 10ft Tree-Friendly Daisy-Chain Straps (16 loops each)",
+      "Hardware": "2x Heavy-Duty Aerospace Aluminum Wiregate Carabiners",
+      "Packed Size": "Compact Built-In Stuff Sack (Weight: 590g all included)",
+      "Warranty": "3-Year Trail Adventure Guarantee"
+    }
+  },
+  {
+    "id": 18,
+    "title": "ProResistance Heavy Duty Exercise Bands",
+    "description": "Set of 5 natural latex loop resistance bands varying from 10lbs to 50lbs with carry bag and illustrated workout routine guide.",
+    "price": 28.0,
+    "category": "Fitness & Outdoors",
+    "image_url": "/products/product-18.svg",
+    "rating": 4.6,
+    "rating_count": 195,
+    "tags": [
+      "fitness",
+      "resistance-bands",
+      "strength",
+      "home-gym",
+      "workout"
+    ],
+    "brand": "ProResistance",
+    "specs": {
+      "Brand": "ProResistance Fitness",
+      "Model": "TitanFlex 5-Band Loop Set",
+      "Material": "100% Natural Malaysian Snap-Resistant Eco Latex",
+      "Resistance Levels": "X-Light (5-10 lbs), Light (10-15 lbs), Medium (15-20 lbs), Heavy (25-30 lbs), X-Heavy (35-40 lbs)",
+      "Band Dimensions": "12 x 2 inches (30 x 5 cm) per loop",
+      "Inclusions": "5 Color-Coded Bands, Breathable Mesh Carry Bag, Full Workout Manual",
+      "Use Cases": "Physical Therapy, Warm-Up, Glutes, Pull-Up Assist, Strength Training",
+      "Warranty": "Lifetime Anti-Snap Replacement Guarantee"
+    }
+  },
+  {
+    "id": 19,
+    "title": "PureBotanics Hyaluronic Dew Serum",
+    "description": "Multi-molecular weight hyaluronic acid treatment enriched with pure marine algae and Vitamin B5 for deep cellular moisture.",
+    "price": 45.0,
+    "category": "Beauty & Wellness",
+    "image_url": "/products/product-19.svg",
+    "rating": 4.8,
+    "rating_count": 280,
+    "tags": [
+      "skincare",
+      "serum",
+      "beauty",
+      "organic",
+      "hydration"
+    ],
+    "brand": "PureBotanics",
+    "specs": {
+      "Brand": "PureBotanics Skincare",
+      "Model": "Hyaluronic Dew Hydration Complex",
+      "Volume": "30 ml / 1.0 fl. oz. Dropper Bottle",
+      "Active Ingredients": "Multi-Molecular Weight Hyaluronic Acid (2%), Vitamin B5, Green Tea Extract",
+      "Benefits": "Deep Multi-Layer Hydration, Plumping Fine Lines, Strengthening Skin Barrier",
+      "Formulation": "100% Vegan, Cruelty-Free, Paraben-Free, Fragrance-Free, Non-Comedogenic",
+      "Skin Type": "Suitable for All Skin Types (Dry, Sensitive, Combination, Oily)",
+      "Usage": "Apply 3-4 drops morning and night to damp face and neck",
+      "Certifications": "Dermatologist Tested, Leaping Bunny Certified Cruelty-Free"
+    }
+  },
+  {
+    "id": 20,
+    "title": "Authentic Rose Quartz Gua Sha & Roller Set",
+    "description": "100% genuine Brazilian rose quartz facial sculpting tool set designed to promote lymphatic drainage and soothe puffiness.",
+    "price": 32.0,
+    "category": "Beauty & Wellness",
+    "image_url": "/products/product-20.svg",
+    "rating": 4.7,
+    "rating_count": 140,
+    "tags": [
+      "beauty",
+      "skincare",
+      "massage",
+      "roller",
+      "wellness"
+    ],
+    "brand": "ZenAura",
+    "specs": {
+      "Brand": "ZenAura Wellness",
+      "Model": "Artisan Rose Quartz Gua Sha & Dual Roller Set",
+      "Stone Origin": "100% Authentic Grade-A Natural Brazilian Rose Quartz Stone",
+      "Frame Construction": "Reinforced Solid Zinc Alloy Electroplated Rose Gold (Zero Squeak)",
+      "Benefits": "Lymphatic Drainage, Facial Contour Depuffing, Enhancing Skincare Absorption",
+      "Set Contents": "Double-Ended Facial Roller, Contoured Heart Gua Sha Sculpting Stone",
+      "Packaging": "Velvet Storage Pouch with Illustrated Lymphatic Drainage Guide",
+      "Care": "Clean with mild soap and warm water; chill in fridge before use for depuffing",
+      "Warranty": "1-Year Stone Integrity Guarantee"
+    }
+  },
+  {
+    "id": 21,
+    "title": "Botanical Lavender Pillow Sleep Mist",
+    "description": "Therapeutic French lavender and chamomile pillow spray formulated with pure distilled essential oils for restful slumber.",
+    "price": 24.0,
+    "category": "Beauty & Wellness",
+    "image_url": "/products/product-21.svg",
+    "rating": 4.5,
+    "rating_count": 98,
+    "tags": [
+      "aromatherapy",
+      "sleep",
+      "lavender",
+      "wellness",
+      "relaxation"
+    ],
+    "brand": "Botanical Bliss",
+    "specs": {
+      "Brand": "Botanical Bliss Apothecary",
+      "Model": "SleepHarmony Organic Pillow Mist",
+      "Volume": "100 ml / 3.4 fl. oz. Fine Mist Glass Spray Bottle",
+      "Aroma Profile": "French Lavender, Roman Chamomile, Bergamot, and Vetiver Essential Oils",
+      "Ingredients": "100% Pure Plant Distillates, Organic Witch Hazel, Distilled Spring Water",
+      "Fabric Safe": "Non-Staining Formula Safe for Silk, Linen, Cotton, and Satin Bedding",
+      "Free From": "Synthetic Fragrance, Phthalates, Sulfates, Aerosols, and Harsh Chemicals",
+      "Application": "Spritz 2-3 pumps onto pillowcases and bed sheets 5 minutes before sleep",
+      "Origin": "Hand-Blended in Small Batches in Grasse, France"
+    }
+  },
+  {
+    "id": 22,
+    "title": "ThermalSonic Deep Facial Cleansing Brush",
+    "description": "Hygienic silicone facial cleansing device featuring sonic pulsation technology, gentle heat therapy, and IPX7 waterproof rating.",
+    "price": 85.0,
+    "category": "Beauty & Wellness",
+    "image_url": "/products/product-22.svg",
+    "rating": 4.6,
+    "rating_count": 115,
+    "tags": [
+      "skincare",
+      "beauty-device",
+      "cleansing",
+      "spa",
+      "self-care"
+    ],
+    "brand": "ThermalSonic",
+    "specs": {
+      "Brand": "ThermalSonic Skincare",
+      "Model": "ProSonic Deep Cleanser & Thermal Infuser",
+      "Sonic Technology": "12,000 Transdermal Pulsations Per Minute with 8 Intensity Levels",
+      "Thermal Mode": "Gentle 107°F (42°C) Warming Function to Melt Sebum & Open Pores",
+      "Bristle Material": "Ultra-Hygienic Food-Grade Antibacterial Silicone (35x more hygienic than nylon)",
+      "Waterproof Rating": "IPX7 100% Submersible Waterproof for Shower Use",
+      "Battery": "Magnetic USB Charging Base (1 charge lasts up to 180 uses)",
+      "Dimensions": "105 x 65 x 30 mm (Travel-Ready Compact Design)",
+      "Warranty": "2-Year Manufacturer Replacement Warranty"
+    }
+  },
+  {
+    "id": 23,
+    "title": "StudioPro Ring Light & Tripod Kit",
+    "description": "12-inch dimmable bi-color LED ring light with 62-inch extendable tripod stand and Bluetooth shutter remote for content creators.",
+    "price": 59.99,
+    "category": "Electronics",
+    "image_url": "/products/product-23.svg",
+    "rating": 4.6,
+    "rating_count": 182,
+    "tags": [
+      "lighting",
+      "streaming",
+      "video",
+      "accessories",
+      "camera"
+    ],
+    "brand": "StudioPro",
+    "specs": {
+      "Brand": "StudioPro Gear",
+      "Model": "RingStream 12-Inch Bi-Color Kit",
+      "Ring Diameter": "12 Inches (30.5 cm) with 160 High-CRI 96+ LED Beads",
+      "Color Temperature": "Adjustable 3000K Warm Gold to 6000K Cool Daylight",
+      "Brightness Range": "10% to 100% Smooth Stepless Dimming",
+      "Tripod Stand": "Heavy-Duty Anodized Aluminum Extends from 18\" to 65\" Height",
+      "Phone Mount": "360-Degree Ball Head with Spring-Loaded Universal Phone Clamp",
+      "Remote Control": "Wireless Bluetooth Camera Shutter Remote for iOS & Android",
+      "Power Source": "USB-Powered (Works with Wall Adapters, Laptops, or Power Banks)",
+      "Warranty": "1-Year Full Studio Guarantee"
+    }
+  },
+  {
+    "id": 24,
+    "title": "Terra Stoneware Cereal Bowl Set",
+    "description": "Set of 4 hand-glazed durable ceramic bowls featuring reactive speckle finish, microwave safe and dishwasher safe.",
+    "price": 44.0,
+    "category": "Home & Living",
+    "image_url": "/products/product-24.svg",
+    "rating": 4.8,
+    "rating_count": 167,
+    "tags": [
+      "dinnerware",
+      "kitchen",
+      "ceramics",
+      "stoneware",
+      "tableware"
+    ],
+    "brand": "Terra Living",
+    "specs": {
+      "Brand": "Terra Ceramics",
+      "Model": "Artisan Stoneware Cereal & Soup Bowls (Set of 4)",
+      "Set Quantity": "4 Matching Handcrafted Bowls",
+      "Capacity": "24 Fluid Ounces (710 ml) per bowl",
+      "Material": "High-Density Lead-Free Durable Natural Stoneware Clay",
+      "Glaze Finish": "Hand-Dipped Scratch-Resistant Semi-Matte Reactive Glaze",
+      "Safety Certifications": "100% Lead-Free, Cadmium-Free, FDA Food Grade Approved",
+      "Kitchen Usability": "Microwave Safe, Dishwasher Safe, Freezer Safe, Oven Safe up to 450°F",
+      "Dimensions": "6.2 Inches Diameter x 3.0 Inches Height per bowl",
+      "Warranty": "1-Year Chip Resistance Guarantee"
+    }
+  }
+]

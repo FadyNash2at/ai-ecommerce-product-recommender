@@ -1,0 +1,77 @@
+from contextlib import asynccontextmanager
+from pathlib import Path
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+
+from app.config import settings
+from app.database import init_db
+from app.seed import seed_products
+from app.api.products import router as products_router
+from app.api.interactions import router as interactions_router
+from app.api.session import router as session_router
+from app.api.recommendations import router as recommendations_router
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Application lifecycle events:
+    - Initialize database tables
+    - Seed product catalog if empty
+    """
+    print("[Startup] Initializing database tables...")
+    await init_db()
+    print("[Startup] Verifying product catalog seeding...")
+    await seed_products(force=False)
+    yield
+    print("[Shutdown] Application stopping...")
+
+
+app = FastAPI(
+    title=settings.PROJECT_NAME,
+    version=settings.VERSION,
+    description="Full-stack AI E-commerce Product Recommender backend powered by FastAPI & Google Gemini Studio.",
+    lifespan=lifespan,
+    docs_url="/docs",
+    redoc_url="/redoc",
+)
+
+# Configure Cross-Origin Resource Sharing (CORS)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.CORS_ORIGINS if isinstance(settings.CORS_ORIGINS, list) else ["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Register API Routers under /api prefix
+app.include_router(products_router, prefix=settings.API_PREFIX)
+app.include_router(interactions_router, prefix=settings.API_PREFIX)
+app.include_router(session_router, prefix=settings.API_PREFIX)
+app.include_router(recommendations_router, prefix=settings.API_PREFIX)
+
+# Serve product image assets
+STATIC_PRODUCTS_DIR = Path(__file__).parent / "static" / "products"
+if STATIC_PRODUCTS_DIR.exists():
+    app.mount("/products", StaticFiles(directory=STATIC_PRODUCTS_DIR), name="products")
+
+
+@app.get("/", tags=["System"])
+async def root():
+    return {
+        "project": settings.PROJECT_NAME,
+        "version": settings.VERSION,
+        "docs": "/docs",
+        "status": "operational",
+    }
+
+
+@app.get("/health", tags=["System"])
+async def health_check():
+    return {
+        "status": "healthy",
+        "gemini_configured": bool(settings.GEMINI_API_KEY.strip()) if settings.GEMINI_API_KEY else False,
+        "model": settings.GEMINI_MODEL,
+    }

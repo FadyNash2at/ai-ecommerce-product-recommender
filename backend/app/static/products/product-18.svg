@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg-18" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#134e4a" />
+      <stop offset="100%" stop-color="#042f2e" />
+    </linearGradient>
+    <radialGradient id="glow-18" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#14b8a6" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#14b8a6" stop-opacity="0" />
+    </radialGradient>
+    <pattern id="grid-18" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-width="1" opacity="0.04" />
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="800" height="600" fill="url(#bg-18)" />
+  <rect width="800" height="600" fill="url(#grid-18)" />
+
+  <!-- Ambient Center Glow -->
+  <circle cx="400" cy="300" r="280" fill="url(#glow-18)" />
+
+  <!-- Product Vector Art -->
+  <g id="product-art">
+    
+            <!-- Wood Grain Base -->
+            <ellipse cx="400" cy="380" rx="100" ry="24" fill="#78350f" stroke="#d97706" stroke-width="2"/>
+            <!-- Teardrop Ceramic Vessel -->
+            <path d="M 400 170 C 440 240, 500 320, 480 370 C 470 390, 330 390, 320 370 C 300 320, 360 240, 400 170 Z" fill="#f8fafc" stroke="#2dd4bf" stroke-width="3"/>
+            <!-- Ambient Glow Line -->
+            <path d="M 330 370 C 360 380, 440 380, 470 370" fill="none" stroke="#2dd4bf" stroke-width="4"/>
+            <!-- Mist Vapor Plumes -->
+            <path d="M 400 160 Q 380 130 405 100 Q 390 75 400 50" fill="none" stroke="#ccfbf1" stroke-width="4" stroke-linecap="round" opacity="0.8"/>
+            <path d="M 402 160 Q 425 130 408 100" fill="none" stroke="#99f6e4" stroke-width="3" stroke-linecap="round" opacity="0.6"/>
+        
+  </g>
+
+  <!-- Category &amp; Brand Badge Top Left -->
+  <g transform="translate(40, 40)">
+    <rect width="140" height="32" rx="16" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+    <text x="70" y="21" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#2dd4bf" text-anchor="middle" letter-spacing="1">
+      HOME &amp; KITCHEN
+    </text>
+  </g>
+
+  <!-- Watermark Subtitle Bottom -->
+  <text x="400" y="550" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="500" fill="rgba(255,255,255,0.4)" text-anchor="middle" letter-spacing="2">
+    ULTRASONIC AROMATHERAPY VAPOR
+  </text>
+</svg>

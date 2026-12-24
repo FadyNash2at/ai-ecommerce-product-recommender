@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg-13" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#451a03" />
+      <stop offset="100%" stop-color="#1c1917" />
+    </linearGradient>
+    <radialGradient id="glow-13" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#d97706" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#d97706" stop-opacity="0" />
+    </radialGradient>
+    <pattern id="grid-13" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-width="1" opacity="0.04" />
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="800" height="600" fill="url(#bg-13)" />
+  <rect width="800" height="600" fill="url(#grid-13)" />
+
+  <!-- Ambient Center Glow -->
+  <circle cx="400" cy="300" r="280" fill="url(#glow-13)" />
+
+  <!-- Product Vector Art -->
+  <g id="product-art">
+    
+            <!-- Machine Body -->
+            <rect x="280" y="180" width="240" height="240" rx="20" fill="#292524" stroke="#f59e0b" stroke-width="4"/>
+            <!-- Top Cup Warmer Rail -->
+            <rect x="290" y="160" width="220" height="18" rx="4" fill="#78350f" stroke="#f59e0b" stroke-width="2"/>
+            <!-- Pressure Gauge -->
+            <circle cx="400" cy="240" r="32" fill="#1c1917" stroke="#f59e0b" stroke-width="3"/>
+            <line x1="400" y1="240" x2="418" y2="225" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/>
+            <!-- Portafilter Group Head -->
+            <rect x="360" y="300" width="80" height="30" rx="6" fill="#57534e"/>
+            <line x1="360" y1="315" x2="280" y2="330" stroke="#a8a29e" stroke-width="8" stroke-linecap="round"/>
+            <!-- Espresso Cup with Crema -->
+            <path d="M 375 360 L 380 400 A 20 20 0 0 0 420 400 L 425 360 Z" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="2"/>
+            <ellipse cx="400" cy="365" rx="18" ry="6" fill="#b45309"/>
+            <!-- Steam Wisps -->
+            <path d="M 395 350 Q 390 335 398 320" fill="none" stroke="#fef3c7" stroke-width="2" opacity="0.7"/>
+            <path d="M 405 350 Q 412 335 404 320" fill="none" stroke="#fef3c7" stroke-width="2" opacity="0.7"/>
+        
+  </g>
+
+  <!-- Category &amp; Brand Badge Top Left -->
+  <g transform="translate(40, 40)">
+    <rect width="140" height="32" rx="16" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+    <text x="70" y="21" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#f59e0b" text-anchor="middle" letter-spacing="1">
+      HOME &amp; KITCHEN
+    </text>
+  </g>
+
+  <!-- Watermark Subtitle Bottom -->
+  <text x="400" y="550" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="500" fill="rgba(255,255,255,0.4)" text-anchor="middle" letter-spacing="2">
+    15-BAR ITALIAN CREMA PUMP
+  </text>
+</svg>

@@ -1,0 +1,226 @@
+# NovaCommerce — AI E-Commerce Product Recommender v1.0
+
+> A production-grade, containerized Full-Stack E-Commerce web application featuring dynamic, context-aware product recommendations powered by **Google Gemini Studio AI**, with persistent sessions, interactive rating/liking actions, and automatic PostgreSQL seeding.
+
+[![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
+[![React](https://img.shields.io/badge/Frontend-React_18_TypeScript-61DAFB.svg?style=flat&logo=react)](https://react.dev)
+[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL_16-336791.svg?style=flat&logo=postgresql)](https://www.postgresql.org)
+[![Gemini](https://img.shields.io/badge/AI_Engine-Google_Gemini_Studio-8E75B2.svg?style=flat&logo=google)](https://aistudio.google.com)
+[![Docker](https://img.shields.io/badge/Orchestration-Docker_Compose-2496ED.svg?style=flat&logo=docker)](https://www.docker.com)
+
+---
+
+## 1. System Architecture
+
+```mermaid
+graph TD
+    User([User Browser]) -->|HTTP / JSON| Nginx[Frontend: Nginx / React SPA<br/>Port 3000 / 5173]
+    Nginx -->|Reverse Proxy /api/| FastAPI[Backend: FastAPI Async Engine<br/>Port 8000]
+    
+    subgraph Data & Persistence
+        FastAPI -->|Async SQLAlchemy / asyncpg| Postgres[(PostgreSQL 16 DB<br/>Named Volume: pgdata)]
+    end
+
+    subgraph Intelligence Layer
+        FastAPI -->|Prompt with Catalog & Likes| Gemini[Google Gemini Studio API<br/>Model: gemini-1.5-flash]
+        Gemini -->|Structured JSON Badges| FastAPI
+    end
+```
+
+### Architectural Highlights
+- **Zero-Hallucination Grounding**: The candidate catalog passed to Gemini strictly constrains the model. The prompt enforces picking exact product IDs from the database, completely eliminating fabricated products.
+- **Explainable AI (XAI)**: Every recommendation comes with an AI-authored explanation badge (e.g. *"Complements your noise-cancelling headphones for an elevated workstation setup"*).
+- **Cold-Start Resilience**: When a user arrives with 0 likes, the system automatically falls back to trending, highly-rated items. If no Gemini API key is configured, a content-based heuristic recommender keeps the application fully functional with zero crashes.
+- **Anonymous Session Continuity**: User engagement (likes and ratings) is linked to a persistent UUID stored in browser `localStorage` and synchronized with the PostgreSQL database.
+
+---
+
+## 2. Technology Stack
+
+| Layer | Technology | Key Libraries & Role |
+| :--- | :--- | :--- |
+| **Frontend** | React 18, Vite, TypeScript | TailwindCSS, Lucide React icons, Native Fetch client |
+| **Backend** | Python 3.12, FastAPI | SQLAlchemy 2.0 (Async), Asyncpg, Aiosqlite, Pydantic v2, Uvicorn, HTTPX |
+| **Database** | PostgreSQL 16 (or SQLite locally) | Docker named volume `pgdata:/var/lib/postgresql/data` |
+| **AI Integration**| Google Gemini Studio | `gemini-1.5-flash` with structured JSON output |
+| **Deployment** | Docker & Docker Compose | Multi-stage Dockerfile for React (Node 22 -> Nginx Alpine) & Python 3.12 slim |
+
+---
+
+## 3. Directory Structure
+
+```
+e_commerce-project/
+├── .env.example              # Environment variables template
+├── .gitignore                # Git ignore rules
+├── docker-compose.yml        # Docker Compose configuration (Postgres, Backend, Frontend)
+├── README.md                 # Complete project documentation
+│
+├── backend/
+│   ├── Dockerfile            # Production Python container specification
+│   ├── requirements.txt      # Pinned Python dependencies
+│   ├── pytest.ini            # Async testing configuration
+│   ├── tests/
+│   │   └── test_api.py       # Integration tests (Health, Products, Likes, Recommendations)
+│   └── app/
+│       ├── main.py           # FastAPI application entrypoint & lifecycle hooks
+│       ├── config.py         # Pydantic v2 Settings configuration
+│       ├── database.py       # Async SQLAlchemy engine & session dependency
+│       ├── models.py         # DB Entities (Product, Session, Interaction)
+│       ├── schemas.py        # Pydantic validation & response schemas
+│       ├── seed.py           # Automatic DB initialization & catalog seeder
+│       ├── mock_products.json# Curated catalog of 24 realistic products
+│       ├── api/
+│       │   ├── products.py   # Catalog endpoints with category/search/sort & like state
+│       │   ├── interactions.py # Like toggles & 1-5 star rating recorder
+│       │   ├── session.py    # Session retrieval, inspection, and reset
+│       │   └── recommendations.py # Gemini AI recommendation endpoints
+│       └── services/
+│           └── recommender.py # Gemini Studio integration & cold-start fallback engine
+│
+└── frontend/
+    ├── Dockerfile            # Multi-stage production container (Node build -> Nginx)
+    ├── nginx.conf            # Nginx SPA router & backend reverse proxy
+    ├── package.json          # Node dependencies (React 18, Vite, Lucide, Tailwind)
+    ├── tailwind.config.js    # Tailwind theme & design tokens
+    ├── vite.config.ts        # Vite build & local dev proxy configuration
+    ├── index.html            # HTML template with Inter typography
+    └── src/
+        ├── App.tsx           # Master application coordinator
+        ├── index.css         # Tailwind directives & custom scrollbars
+        ├── types/
+        │   └── index.ts      # Shared TypeScript data interfaces
+        ├── services/
+        │   └── api.ts        # Type-safe API client with session management
+        └── components/
+            ├── Navbar.tsx    # Header with search, liked counter, and session badge
+            ├── ProductCard.tsx # Product card with like toggle & 1-5 star ratings
+            ├── ProductGrid.tsx # Catalog grid with category pills, sorting, and pagination
+            ├── RecommendationsSection.tsx # AI suggestions bar with async skeletons & badges
+            └── SessionDrawer.tsx # Slide-over panel to view, switch, and reset sessions
+```
+
+---
+
+## 4. Quickstart Guide
+
+### Option A: Running with Docker Compose (Recommended)
+
+1. **Clone & Enter the Repository**:
+   ```bash
+   cd e_commerce-project
+   ```
+
+2. **Configure Environment Variables**:
+   Copy `.env.example` to `.env` and set your Google Gemini API Key:
+   ```bash
+   cp .env.example .env
+   ```
+   Edit `.env`:
+   ```ini
+   GEMINI_API_KEY=your_actual_gemini_api_key_here
+   GEMINI_MODEL=gemini-1.5-flash
+   ```
+   *(Note: If you do not have a Gemini API key yet, you can leave it blank; the app will automatically use the built-in smart heuristic recommender!)*
+
+3. **Start the Stack**:
+   ```bash
+   docker-compose up --build
+   ```
+
+4. **Access the Application**:
+   - **Frontend Web UI**: `http://localhost:3000` (or `http://localhost:5173`)
+   - **FastAPI Interactive Swagger Docs**: `http://localhost:8000/docs`
+   - **Backend Health Check**: `http://localhost:8000/health`
+
+---
+
+### Option B: Running Locally without Docker (SQLite Fallback)
+
+The backend is built with dual-engine support. If Docker is not available, it defaults seamlessly to `sqlite+aiosqlite:///./ecommerce.db`.
+
+#### 1. Backend Setup:
+```bash
+cd backend
+python -m pip install -r requirements.txt
+python -m app.seed       # Initializes SQLite and seeds 24 mock products
+python -m uvicorn app.main:app --reload --port 8000
+```
+
+#### 2. Frontend Setup (in a separate terminal):
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Open `http://localhost:5173` in your browser.
+
+---
+
+## 5. API Reference Table
+
+All endpoints are prefixed with `/api`. Interactive documentation and testing are available at `/docs`.
+
+| Method | Endpoint | Description | Query / Body Parameters | Response |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/health` | System & Gemini engine health | None | `{ "status": "healthy", "gemini_configured": true }` |
+| `GET` | `/api/products` | Paginated catalog with like state | `category`, `search`, `sort_by`, `page`, `page_size`, `session_id` | `PaginatedProductsResponse` |
+| `GET` | `/api/products/categories`| List all unique categories | None | `["Beauty & Wellness", "Electronics", ...]` |
+| `GET` | `/api/products/{id}` | Single product details | `session_id` | `ProductOut` |
+| `POST`| `/api/products/like` | Like/rate a product in session | `{ "session_id": "uuid", "product_id": 1, "is_liked": true, "rating": 5 }` | `InteractionOut` |
+| `GET` | `/api/recommendations` | Fetch AI recommendations | `session_id`, `limit=4` | `RecommendationResponse` |
+| `POST`| `/api/recommendations` | POST variant for recommendations | `{ "session_id": "uuid", "limit": 4 }` | `RecommendationResponse` |
+| `GET` | `/api/user/session` | Inspect current session & likes | `session_id` | `SessionOut` |
+| `POST`| `/api/user/session/reset`| Reset all likes for a session | `session_id` | `SessionOut` |
+
+---
+
+## 6. AI Recommendation Engine Details
+
+### Grounded Prompting Strategy
+When generating suggestions, the backend queries the database for:
+1. The user's recently liked and rated products.
+2. An unliked candidate pool of products.
+
+It sends a strictly structured prompt to `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` enforcing:
+```json
+{
+  "recommendations": [
+    {
+      "id": 3,
+      "reason": "Pairs well with your AuraSound Headphones for a clean, productive desk setup."
+    }
+  ]
+}
+```
+The response is verified against the database candidate map. Any invalid ID is discarded, guaranteeing **100% catalog integrity**.
+
+---
+
+## 7. Automated Verification & Testing
+
+To run the automated integration test suite:
+
+```bash
+cd backend
+python -m pytest tests/test_api.py -v
+```
+
+**Test Coverage**:
+- `test_health_and_root`: Validates system status and project metadata.
+- `test_list_products_and_categories`: Tests pagination, category filtering, and search.
+- `test_interaction_and_session`: Tests recording likes and ratings, session persistence, and recommendation generation with self-exclusion validation.
+
+---
+
+## 8. Known Limitations & Future Roadmap
+
+1. **Candidate Pool Bounding**: For low-latency responses with Gemini Flash (~1.2s), the candidate pool is bounded to the top 20 candidate items. In a catalog with 100,000+ items, a vector database (such as pgvector or ChromaDB) would serve as a pre-filtering ANN layer before LLM re-ranking.
+2. **Multi-Item Carts & Purchases**: Currently focused on Likes and 1-5 Star Ratings as interaction signals. Future versions can incorporate "Add to Cart" and "Purchased" signals into user profiles.
+3. **Session Expiry**: Sessions are persistent indefinitely in the database; in enterprise production, a background cron job could archive sessions older than 90 days.
+
+---
+
+## 9. License
+
+This project is licensed under the MIT License.

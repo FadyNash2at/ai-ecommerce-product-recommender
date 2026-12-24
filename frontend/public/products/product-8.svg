@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg-8" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#082f49" />
+      <stop offset="100%" stop-color="#0c4a6e" />
+    </linearGradient>
+    <radialGradient id="glow-8" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#0284c7" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#0284c7" stop-opacity="0" />
+    </radialGradient>
+    <pattern id="grid-8" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-width="1" opacity="0.04" />
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="800" height="600" fill="url(#bg-8)" />
+  <rect width="800" height="600" fill="url(#grid-8)" />
+
+  <!-- Ambient Center Glow -->
+  <circle cx="400" cy="300" r="280" fill="url(#glow-8)" />
+
+  <!-- Product Vector Art -->
+  <g id="product-art">
+    
+            <!-- Flask Body -->
+            <rect x="330" y="180" width="140" height="270" rx="32" fill="#0369a1" stroke="#38bdf8" stroke-width="4"/>
+            <!-- Stainless Steel Highlights -->
+            <line x1="350" y1="200" x2="350" y2="430" stroke="#bae6fd" stroke-width="6" stroke-linecap="round" opacity="0.6"/>
+            <!-- Flask Neck &amp; Cap -->
+            <rect x="360" y="140" width="80" height="40" rx="8" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/>
+            <!-- Cap Handle Loop -->
+            <path d="M 380 140 C 380 100, 420 100, 420 140" fill="none" stroke="#38bdf8" stroke-width="12" stroke-linecap="round"/>
+            <!-- Ice Crystals Accent -->
+            <circle cx="420" cy="270" r="4" fill="#ffffff" opacity="0.8"/>
+            <circle cx="390" cy="320" r="3" fill="#ffffff" opacity="0.6"/>
+            <circle cx="430" cy="370" r="5" fill="#ffffff" opacity="0.8"/>
+        
+  </g>
+
+  <!-- Category &amp; Brand Badge Top Left -->
+  <g transform="translate(40, 40)">
+    <rect width="140" height="32" rx="16" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+    <text x="70" y="21" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#38bdf8" text-anchor="middle" letter-spacing="1">
+      SPORTS &amp; OUTDOORS
+    </text>
+  </g>
+
+  <!-- Watermark Subtitle Bottom -->
+  <text x="400" y="550" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="500" fill="rgba(255,255,255,0.4)" text-anchor="middle" letter-spacing="2">
+    24H COLD DOUBLE-WALL STEEL
+  </text>
+</svg>

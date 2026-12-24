@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bg-20" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1c1917" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <radialGradient id="glow-20" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0" />
+    </radialGradient>
+    <pattern id="grid-20" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#ffffff" stroke-width="1" opacity="0.04" />
+    </pattern>
+  </defs>
+
+  <!-- Background -->
+  <rect width="800" height="600" fill="url(#bg-20)" />
+  <rect width="800" height="600" fill="url(#grid-20)" />
+
+  <!-- Ambient Center Glow -->
+  <circle cx="400" cy="300" r="280" fill="url(#glow-20)" />
+
+  <!-- Product Vector Art -->
+  <g id="product-art">
+    
+            <!-- Brow Bar -->
+            <line x1="260" y1="250" x2="540" y2="250" stroke="#eab308" stroke-width="5" stroke-linecap="round"/>
+            <line x1="380" y1="265" x2="420" y2="265" stroke="#eab308" stroke-width="4"/>
+            <!-- Left Teardrop Lens -->
+            <path d="M 260 260 C 260 230, 380 230, 380 280 C 380 340, 280 360, 260 310 Z" fill="#0f172a" stroke="#eab308" stroke-width="4"/>
+            <!-- Left Lens Tint Reflection -->
+            <path d="M 275 270 Q 340 260 360 320" fill="none" stroke="#fef08a" stroke-width="4" opacity="0.5"/>
+            <!-- Right Teardrop Lens -->
+            <path d="M 420 280 C 420 230, 540 230, 540 260 C 540 310, 520 360, 420 340 Z" fill="#0f172a" stroke="#eab308" stroke-width="4"/>
+            <!-- Right Lens Tint Reflection -->
+            <path d="M 440 270 Q 500 260 520 320" fill="none" stroke="#fef08a" stroke-width="4" opacity="0.5"/>
+            <!-- Temples / Arms -->
+            <line x1="260" y1="255" x2="200" y2="240" stroke="#eab308" stroke-width="4" stroke-linecap="round"/>
+            <line x1="540" y1="255" x2="600" y2="240" stroke="#eab308" stroke-width="4" stroke-linecap="round"/>
+        
+  </g>
+
+  <!-- Category &amp; Brand Badge Top Left -->
+  <g transform="translate(40, 40)">
+    <rect width="140" height="32" rx="16" fill="rgba(255,255,255,0.08)" stroke="rgba(255,255,255,0.15)" stroke-width="1"/>
+    <text x="70" y="21" font-family="system-ui, -apple-system, sans-serif" font-size="12" font-weight="600" fill="#eab308" text-anchor="middle" letter-spacing="1">
+      FASHION &amp; ACCESSORIES
+    </text>
+  </g>
+
+  <!-- Watermark Subtitle Bottom -->
+  <text x="400" y="550" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="500" fill="rgba(255,255,255,0.4)" text-anchor="middle" letter-spacing="2">
+    UV400 GOLD TITANIUM FRAME
+  </text>
+</svg>

@@ -1,0 +1,124 @@
+from datetime import datetime
+from typing import List, Optional
+from pydantic import BaseModel, Field, ConfigDict
+
+
+# -----------------------------------------------------------------------------
+# Product Schemas
+# -----------------------------------------------------------------------------
+class ProductBase(BaseModel):
+    title: str = Field(..., max_length=255)
+    description: str
+    price: float = Field(..., ge=0)
+    category: str = Field(..., max_length=100)
+    brand: Optional[str] = None
+    image_url: str = Field(..., max_length=500)
+    rating: float = Field(default=4.5, ge=0, le=5.0)
+    rating_count: int = Field(default=0, ge=0)
+    tags: List[str] = Field(default_factory=list)
+    specs: Optional[dict] = Field(default_factory=dict)
+
+
+class ProductCreate(ProductBase):
+    pass
+
+
+class ProductOut(ProductBase):
+    id: int
+    created_at: Optional[datetime] = None
+    is_liked: Optional[bool] = False
+    user_rating: Optional[int] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PaginatedProductsResponse(BaseModel):
+    items: List[ProductOut]
+    total: int
+    page: int
+    page_size: int
+    total_pages: int
+    categories: List[str]
+
+
+# -----------------------------------------------------------------------------
+# Interaction Schemas
+# -----------------------------------------------------------------------------
+class InteractionCreate(BaseModel):
+    session_id: str = Field(..., description="Active client session UUID")
+    product_id: int = Field(..., description="ID of the product being interacted with")
+    is_liked: bool = Field(default=True, description="Whether the product is liked or unliked")
+    rating: Optional[int] = Field(default=None, ge=1, le=5, description="Optional 1-5 rating")
+
+
+class InteractionOut(BaseModel):
+    id: int
+    session_id: str
+    product_id: int
+    is_liked: bool
+    rating: Optional[int] = None
+    created_at: Optional[datetime] = None
+    product: Optional[ProductOut] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# -----------------------------------------------------------------------------
+# Session Schemas
+# -----------------------------------------------------------------------------
+class SessionInitRequest(BaseModel):
+    session_id: Optional[str] = None
+
+
+class SessionOut(BaseModel):
+    id: str
+    created_at: Optional[datetime] = None
+    liked_products: List[ProductOut] = Field(default_factory=list)
+    total_interactions: int = 0
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+# -----------------------------------------------------------------------------
+# Recommendation Schemas
+# -----------------------------------------------------------------------------
+class RecommendationItem(BaseModel):
+    id: int
+    title: str
+    description: Optional[str] = None
+    category: str
+    brand: Optional[str] = None
+    price: float
+    image_url: str
+    rating: Optional[float] = 4.5
+    tags: List[str] = Field(default_factory=list)
+    specs: Optional[dict] = Field(default_factory=dict)
+    reason: str = Field(..., description="AI generated explanation badge")
+    confidence: Optional[float] = Field(default=0.95, ge=0.0, le=1.0)
+
+
+class AIMetadata(BaseModel):
+    model: str = Field(..., description="Name of the model or engine used")
+    source: str = Field(..., description="'gemini', 'fallback_heuristic', or 'fallback_popularity'")
+    status: str = Field(default="success", description="Status of the recommendation execution")
+    latency_ms: int = Field(..., description="Round-trip processing latency in milliseconds")
+    generated_at: str = Field(..., description="ISO timestamp of the generation")
+    user_profile: List[dict] = Field(default_factory=list, description="User interactions ingested by AI")
+    candidate_count: int = Field(default=0, description="Total candidate products analyzed")
+    prompt_used: Optional[str] = Field(None, description="Exact prompt text passed to the LLM")
+    raw_response: Optional[str] = Field(None, description="Raw JSON/text string response from the LLM or engine")
+    summary: str = Field(default="", description="High-level human explanation of the AI reaction")
+
+
+class RecommendationRequest(BaseModel):
+    session_id: str = Field(..., description="Active session UUID")
+    limit: Optional[int] = Field(default=4, ge=1, le=10)
+
+
+class RecommendationResponse(BaseModel):
+    session_id: str
+    recommendations: List[RecommendationItem]
+    based_on_product_ids: List[int]
+    source: str = Field(..., description="'gemini', 'fallback_heuristic', or 'fallback_popularity'")
+    status: str = "success"
+    ai_metadata: Optional[AIMetadata] = Field(None, description="Detailed trace and telemetry of the AI engine reaction")
