@@ -69,3 +69,7 @@ Thumbs.db
 
 # Docker
 pgdata/
+
+# Corporate CA certificates (keep .gitkeep tracked)
+backend/certs/*.crt
+frontend/certs/*.crt

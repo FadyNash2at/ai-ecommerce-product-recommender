@@ -5,4 +5,11 @@ __pycache__
 .pytest_cache
 *.db
 .env
+.env.*
 .git
+tests/
+.venv/
+venv/
+*.log
+.coverage
+htmlcov/

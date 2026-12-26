@@ -3,8 +3,14 @@ FROM node:22-alpine AS build
 
 WORKDIR /app
 
+# Optional corporate root CA(s): drop PEM *.crt files into frontend/certs/. Works with no files.
+COPY certs/ /tmp/certs/
+RUN mkdir -p /usr/local/share/ca-extra && \
+    (cat /tmp/certs/*.crt > /usr/local/share/ca-extra/extra.pem 2>/dev/null || true)
+ENV NODE_EXTRA_CA_CERTS=/usr/local/share/ca-extra/extra.pem
+
 COPY package*.json ./
-RUN npm config set strict-ssl false && npm install
+RUN npm ci
 
 COPY . .
 
