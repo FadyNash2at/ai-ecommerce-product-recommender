@@ -2,10 +2,12 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
 
 from app.config import settings
-from app.database import init_db
+from app.database import AsyncSessionLocal, init_db
 from app.seed import seed_products
 from app.api.products import router as products_router
 from app.api.interactions import router as interactions_router
@@ -68,10 +70,38 @@ async def root():
     }
 
 
-@app.get("/health", tags=["System"])
-async def health_check():
+async def _perform_health_check():
+    db_ok = False
+    try:
+        async with AsyncSessionLocal() as session:
+            result = await session.execute(text("SELECT 1"))
+            if result.scalar() == 1:
+                db_ok = True
+    except Exception:
+        db_ok = False
+
+    if not db_ok:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "status": "unhealthy",
+                "database": "error",
+            },
+        )
+
     return {
         "status": "healthy",
+        "database": "ok",
         "gemini_configured": bool(settings.GEMINI_API_KEY.strip()) if settings.GEMINI_API_KEY else False,
         "model": settings.GEMINI_MODEL,
     }
+
+
+@app.get("/health", tags=["System"])
+async def health_check():
+    return await _perform_health_check()
+
+
+@app.get("/api/health", tags=["System"])
+async def api_health_check():
+    return await _perform_health_check()
