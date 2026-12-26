@@ -85,3 +85,81 @@ async def test_interaction_and_session():
         assert 1 not in rec_ids
         for rec in recom_data["recommendations"]:
             assert "reason" in rec and len(rec["reason"]) > 0
+
+
+@pytest.mark.asyncio
+async def test_recommender_service_sdk_and_security(monkeypatch):
+    import logging
+    from unittest.mock import AsyncMock, MagicMock
+    from app.models import Product
+    from app.config import settings
+    from app.services.recommender import (
+        GeminiRecommenderService,
+        GeminiRec,
+        GeminiRecList,
+        _get_genai_client,
+    )
+
+    # 1. Verify logger levels for HTTP libraries
+    assert logging.getLogger("httpx").level == logging.WARNING
+    assert logging.getLogger("httpcore").level == logging.WARNING
+    assert settings.GEMINI_MODEL == "gemini-3.5-flash-lite"
+
+    # 2. Test candidate validation, deduplication, and limit handling in _call_gemini_api
+    candidates = [
+        Product(id=10, title="Phone Stand", description="", category="Accessories", price=20.0, image_url="/products/product-1.svg", tags=["desk"]),
+        Product(id=20, title="Mousepad", description="", category="Accessories", price=15.0, image_url="/products/product-2.svg", tags=["desk"]),
+        Product(id=30, title="Keyboard", description="", category="Electronics", price=80.0, image_url="/products/product-3.svg", tags=["desk"]),
+    ]
+
+    mock_response = MagicMock()
+    mock_response.text = '{"recommendations": [{"id": 10, "reason": "Great stand"}, {"id": 10, "reason": "Duplicate stand"}, {"id": 20, "reason": "Smooth mat"}, {"id": 999, "reason": "Fake product"}]}'
+    mock_response.parsed = GeminiRecList(
+        recommendations=[
+            GeminiRec(id=10, reason="Great stand"),
+            GeminiRec(id=10, reason="Duplicate stand"),
+            GeminiRec(id=20, reason="Smooth mat"),
+            GeminiRec(id=999, reason="Fake product"),
+        ]
+    )
+
+    fake_client = MagicMock()
+    fake_client.aio.models.generate_content = AsyncMock(return_value=mock_response)
+    monkeypatch.setattr("app.services.recommender._get_genai_client", lambda: fake_client)
+
+    results, raw_text, prompt, err = await GeminiRecommenderService._call_gemini_api(
+        api_key="test-api-key",
+        model_name="gemini-2.5-flash",
+        liked_rows=[],
+        candidates=candidates,
+        limit=2,
+    )
+
+    assert err is None
+    assert results is not None
+    assert len(results) == 2
+    # Product #10 should not be duplicated, product #999 should not be present
+    assert [r.id for r in results] == [10, 20]
+    assert results[0].reason == "Great stand"
+    assert results[1].reason == "Smooth mat"
+
+    # 3. Test API key redaction in error handling
+    secret_key = "AIzaSySecretLeak12345"
+    failing_client = MagicMock()
+    failing_client.aio.models.generate_content = AsyncMock(
+        side_effect=RuntimeError(f"Connection failed for key {secret_key} on endpoint")
+    )
+    monkeypatch.setattr("app.services.recommender._get_genai_client", lambda: failing_client)
+
+    res, raw, prompt, error_msg = await GeminiRecommenderService._call_gemini_api(
+        api_key=secret_key,
+        model_name="gemini-2.5-flash",
+        liked_rows=[],
+        candidates=candidates,
+        limit=2,
+    )
+
+    assert res is None
+    assert secret_key not in error_msg
+    assert "[REDACTED]" in error_msg
+

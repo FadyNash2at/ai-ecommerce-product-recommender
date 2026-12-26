@@ -22,7 +22,7 @@ graph TD
     end
 
     subgraph Intelligence Layer
-        FastAPI -->|Prompt with Catalog & Likes| Gemini[Google Gemini Studio API<br/>Model: gemini-1.5-flash]
+        FastAPI -->|Prompt with Catalog & Likes| Gemini[Google Gemini Studio API<br/>Model: gemini-3.5-flash-lite]
         Gemini -->|Structured JSON Badges| FastAPI
     end
 ```
@@ -42,7 +42,7 @@ graph TD
 | **Frontend** | React 18, Vite, TypeScript | TailwindCSS, Lucide React icons, Native Fetch client |
 | **Backend** | Python 3.12, FastAPI | SQLAlchemy 2.0 (Async), Asyncpg, Aiosqlite, Pydantic v2, Uvicorn, HTTPX |
 | **Database** | PostgreSQL 16 (or SQLite locally) | Docker named volume `pgdata:/var/lib/postgresql/data` |
-| **AI Integration**| Google Gemini Studio | `gemini-1.5-flash` with structured JSON output |
+| **AI Integration**| Google Gemini Studio | `gemini-3.5-flash-lite` with structured JSON output (`google-genai` SDK) |
 | **Deployment** | Docker & Docker Compose | Multi-stage Dockerfile for React (Node 22 -> Nginx Alpine) & Python 3.12 slim |
 
 ---
@@ -119,7 +119,7 @@ e_commerce-project/
    Edit `.env`:
    ```ini
    GEMINI_API_KEY=your_actual_gemini_api_key_here
-   GEMINI_MODEL=gemini-1.5-flash
+   GEMINI_MODEL=gemini-3.5-flash-lite
    ```
    *(Note: If you do not have a Gemini API key yet, you can leave it blank; the app will automatically use the built-in smart heuristic recommender!)*
 
@@ -182,7 +182,7 @@ When generating suggestions, the backend queries the database for:
 1. The user's recently liked and rated products.
 2. An unliked candidate pool of products.
 
-It sends a strictly structured prompt to `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` enforcing:
+Calls are executed using the official `google-genai` SDK with strict Pydantic response schemas (`GeminiRecList`) and `response_mime_type="application/json"`. The API key is securely passed in client headers and never exposed in raw REST request URLs or log traces. The structured response enforces:
 ```json
 {
   "recommendations": [

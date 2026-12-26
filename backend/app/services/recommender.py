@@ -1,34 +1,14 @@
+import asyncio
 import json
 import logging
-import re
-from typing import List, Dict, Any, Optional
-import httpx
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.config import settings
-from app.models import Product, Interaction
-from app.schemas import RecommendationItem, RecommendationResponse
-
-logger = logging.getLogger("recommender")
-logging.basicConfig(level=logging.INFO)
-
-
-class GeminiRecommenderService:
-    """
-    AI Recommendation engine powered by Google Gemini Studio.
-    Provides personalized e-commerce recommendations based on session interaction history.
-    """
-
-import json
-import logging
-import re
 import time
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional, Tuple
-import httpx
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from google import genai
+from google.genai import types
 
 from app.config import settings
 from app.models import Product, Interaction
@@ -36,6 +16,32 @@ from app.schemas import RecommendationItem, RecommendationResponse, AIMetadata
 
 logger = logging.getLogger("recommender")
 logging.basicConfig(level=logging.INFO)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+# Structured Output Schemas for Gemini SDK
+class GeminiRec(BaseModel):
+    id: int
+    reason: str
+
+
+class GeminiRecList(BaseModel):
+    recommendations: List[GeminiRec]
+
+
+# Module-level lazy client
+_genai_client: Optional[genai.Client] = None
+
+
+def _get_genai_client() -> Optional[genai.Client]:
+    """Lazily initializes and returns the Google GenAI client when an API key is available."""
+    global _genai_client
+    api_key = settings.GEMINI_API_KEY.strip() if settings.GEMINI_API_KEY else ""
+    if not api_key:
+        return None
+    if _genai_client is None:
+        _genai_client = genai.Client(api_key=api_key)
+    return _genai_client
 
 
 class GeminiRecommenderService:
@@ -431,76 +437,76 @@ JSON Schema:
 }}
 """
 
-        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
+        endpoint_removed = True  # Replaced raw REST endpoint with google-genai SDK
 
-        payload = {
-            "contents": [
-                {
-                    "parts": [
-                        {"text": prompt}
-                    ]
-                }
-            ],
-            "generationConfig": {
-                "temperature": 0.3,
-                "responseMimeType": "application/json"
-            }
-        }
+        client = _get_genai_client()
+        if client is None and api_key:
+            client = genai.Client(api_key=api_key)
+
+        if client is None:
+            return None, None, prompt, "Gemini API client could not be initialized (missing API key)"
 
         try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                response = await client.post(endpoint, json=payload)
-                if response.status_code != 200:
-                    err_detail = f"HTTP {response.status_code}: {response.text}"
-                    logger.error(f"Gemini API error: {err_detail}")
-                    return None, response.text, prompt, err_detail
+            response = await asyncio.wait_for(
+                client.aio.models.generate_content(
+                    model=settings.GEMINI_MODEL,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        temperature=0.3,
+                        response_mime_type="application/json",
+                        response_schema=GeminiRecList,
+                    ),
+                ),
+                timeout=10,
+            )
 
-                data = response.json()
-                raw_text = (
-                    data.get("candidates", [{}])[0]
-                    .get("content", {})
-                    .get("parts", [{}])[0]
-                    .get("text", "")
-                )
+            raw_text = response.text
+            parsed_data: Optional[GeminiRecList] = getattr(response, "parsed", None)
+            if parsed_data is None and raw_text:
+                parsed_data = GeminiRecList.model_validate_json(raw_text)
 
-                if not raw_text:
-                    return None, None, prompt, "Empty response from Gemini model"
+            if parsed_data is None or not parsed_data.recommendations:
+                return None, raw_text, prompt, "Empty recommendations list from Gemini model"
 
-                # Clean markdown codeblocks if returned
-                cleaned = re.sub(r"^```json\s*", "", raw_text.strip())
-                cleaned = re.sub(r"\s*```$", "", cleaned)
+            recs_list = parsed_data.recommendations
+            candidate_map = {c.id: c for c in candidates}
+            results: List[RecommendationItem] = []
+            seen_ids = set()
 
-                parsed = json.loads(cleaned)
-                recs_list = parsed.get("recommendations", [])
-
-                # Map candidate products by ID
-                candidate_map = {c.id: c for c in candidates}
-                results: List[RecommendationItem] = []
-
-                for item in recs_list:
-                    p_id = item.get("id")
-                    reason = item.get("reason", "Recommended based on your recent product likes")
-                    if p_id in candidate_map and len(results) < limit:
-                        prod = candidate_map[p_id]
-                        results.append(
-                            RecommendationItem(
-                                id=prod.id,
-                                title=prod.title,
-                                description=prod.description,
-                                category=prod.category,
-                                brand=getattr(prod, "brand", None),
-                                price=prod.price,
-                                image_url=prod.image_url,
-                                rating=prod.rating,
-                                tags=prod.tags or [],
-                                specs=getattr(prod, "specs", {}) or {},
-                                reason=reason,
-                                confidence=0.96,
-                            )
+            for item in recs_list:
+                p_id = item.id
+                reason = item.reason or "Recommended based on your recent product likes"
+                if p_id in candidate_map and p_id not in seen_ids and len(results) < limit:
+                    seen_ids.add(p_id)
+                    prod = candidate_map[p_id]
+                    results.append(
+                        RecommendationItem(
+                            id=prod.id,
+                            title=prod.title,
+                            description=prod.description,
+                            category=prod.category,
+                            brand=getattr(prod, "brand", None),
+                            price=prod.price,
+                            image_url=prod.image_url or "",
+                            rating=prod.rating,
+                            tags=prod.tags or [],
+                            specs=getattr(prod, "specs", {}) or {},
+                            reason=reason,
+                            confidence=0.96,
                         )
+                    )
 
-                return results if results else None, raw_text, prompt, None
+            return results if results else None, raw_text, prompt, None
 
+        except asyncio.TimeoutError:
+            err_msg = "Gemini API request timed out after 10 seconds"
+            logger.warning(err_msg)
+            return None, None, prompt, err_msg
         except Exception as exc:
-            logger.error(f"Gemini API request exception: {exc}")
-            return None, None, prompt, str(exc)
+            err_msg = str(exc)
+            if api_key and api_key in err_msg:
+                err_msg = err_msg.replace(api_key, "[REDACTED]")
+            if settings.GEMINI_API_KEY and settings.GEMINI_API_KEY in err_msg:
+                err_msg = err_msg.replace(settings.GEMINI_API_KEY, "[REDACTED]")
+            logger.error(f"Gemini API request error: {err_msg}")
+            return None, None, prompt, err_msg
