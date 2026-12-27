@@ -3,7 +3,7 @@ import os
 import asyncio
 from pathlib import Path
 from sqlalchemy import select, func
-from app.database import AsyncSessionLocal, init_db
+from app.database import AsyncSessionLocal
 from app.models import Product
 
 MOCK_PRODUCTS_PATH = Path(__file__).parent / "mock_products.json"
@@ -14,8 +14,6 @@ async def seed_products(force: bool = False) -> int:
     Seed the database with mock products from mock_products.json.
     If products already exist and force=False, skipping seed.
     """
-    await init_db()
-
     async with AsyncSessionLocal() as session:
         # Check current count
         stmt = select(func.count(Product.id))

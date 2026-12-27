@@ -143,7 +143,8 @@ The backend is built with dual-engine support. If Docker is not available, it de
 ```bash
 cd backend
 python -m pip install -r requirements.txt
-python -m app.seed       # Initializes SQLite and seeds 24 mock products
+python -m alembic upgrade head  # Runs database migrations
+python -m app.seed              # Seeds 24 mock products
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
@@ -157,7 +158,27 @@ Open `http://localhost:5173` in your browser.
 
 ---
 
-## 5. API Reference Table
+## 5. Database Migrations (Alembic)
+
+The database schema is managed using **Alembic**:
+- **Automatic execution**: Migrations run automatically on container start (`alembic upgrade head`).
+- **Create a new migration**: After modifying database models in `app/models.py`, generate a new migration:
+  ```bash
+  docker compose exec backend alembic revision --autogenerate -m "describe changes"
+  ```
+  Review the generated migration script in `backend/alembic/versions/` and rebuild.
+- **Check migration status**:
+  ```bash
+  docker compose exec backend alembic current
+  ```
+- **First-time note**: If upgrading from a database volume created before Alembic was introduced, reset the volume once with:
+  ```bash
+  docker compose down -v
+  ```
+
+---
+
+## 6. API Reference Table
 
 All endpoints are prefixed with `/api`. Interactive documentation and testing are available at `/docs`.
 

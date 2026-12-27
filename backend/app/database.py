@@ -41,7 +41,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def init_db() -> None:
-    """Creates all database tables defined in models if they don't exist."""
+    """Test/local helper only. Production schema is managed by Alembic."""
     from app import models  # noqa: F401 - ensure models are imported
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

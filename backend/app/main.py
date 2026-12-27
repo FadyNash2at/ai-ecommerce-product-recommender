@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app.config import settings
-from app.database import AsyncSessionLocal, init_db
+from app.database import AsyncSessionLocal
 from app.seed import seed_products
 from app.api.products import router as products_router
 from app.api.interactions import router as interactions_router
@@ -19,11 +19,8 @@ from app.api.recommendations import router as recommendations_router
 async def lifespan(app: FastAPI):
     """
     Application lifecycle events:
-    - Initialize database tables
     - Seed product catalog if empty
     """
-    print("[Startup] Initializing database tables...")
-    await init_db()
     print("[Startup] Verifying product catalog seeding...")
     await seed_products(force=False)
     yield

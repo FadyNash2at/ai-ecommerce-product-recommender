@@ -1,12 +1,14 @@
 import pytest
 import uuid
 import httpx
+from app.database import init_db
 from app.main import app
 from app.seed import seed_products
 
 
 @pytest.fixture(autouse=True)
 async def ensure_db():
+    await init_db()
     await seed_products(force=False)
 
 

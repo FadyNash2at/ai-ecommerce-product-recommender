@@ -6,7 +6,7 @@ echo ========================================================
 
 :: 1. Start Backend in a new window
 echo [1/2] Starting FastAPI Backend on http://localhost:8000 ...
-start "E-Commerce Backend" cmd /k "cd backend && python -m uvicorn app.main:app --reload --port 8000"
+start "E-Commerce Backend" cmd /k "cd backend && python -m alembic upgrade head && python -m uvicorn app.main:app --reload --port 8000"
 
 :: 2. Wait 2 seconds
 timeout /t 2 /nobreak >nul

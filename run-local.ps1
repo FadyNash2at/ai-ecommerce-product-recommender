@@ -7,7 +7,7 @@ $projectRoot = $PSScriptRoot
 
 # 1. Start Backend in a new terminal window
 Write-Host "`n[1/2] Starting FastAPI Backend on http://localhost:8000 ..." -ForegroundColor Green
-Start-Process powershell -ArgumentList "-NoExit", "-Command", "Set-Location '$projectRoot\backend'; python -m uvicorn app.main:app --reload --port 8000"
+Start-Process powershell -ArgumentList "-NoExit", "-Command", "Set-Location '$projectRoot\backend'; python -m alembic upgrade head; python -m uvicorn app.main:app --reload --port 8000"
 
 Start-Sleep -Seconds 2
 

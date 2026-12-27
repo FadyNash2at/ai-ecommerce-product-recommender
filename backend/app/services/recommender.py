@@ -405,7 +405,7 @@ class GeminiRecommenderService:
                 "id": c.id,
                 "title": c.title,
                 "category": c.category,
-                "price": c.price,
+                "price": float(c.price),
                 "tags": c.tags or [],
             }
             for c in candidates[:20]  # Bound candidate set for optimal latency

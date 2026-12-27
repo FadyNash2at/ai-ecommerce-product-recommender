@@ -4,6 +4,7 @@ from sqlalchemy import (
     Integer,
     String,
     Float,
+    Numeric,
     Text,
     Boolean,
     DateTime,
@@ -22,7 +23,7 @@ class Product(Base):
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     title = Column(String(255), nullable=False, index=True)
     description = Column(Text, nullable=False)
-    price = Column(Float, nullable=False)
+    price = Column(Numeric(10, 2), nullable=False)
     category = Column(String(100), nullable=False, index=True)
     brand = Column(String(100), nullable=True)
     image_url = Column(String(500), nullable=False)
