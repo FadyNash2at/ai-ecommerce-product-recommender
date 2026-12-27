@@ -1,0 +1,39 @@
+# =============================================================================
+# Disposable Isolated Test Environment
+#
+# Usage:
+#   docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
+#   docker compose -f docker-compose.test.yml down -v
+# =============================================================================
+
+services:
+  db_test:
+    image: postgres:16-alpine
+    restart: "no"
+    environment:
+      POSTGRES_USER: test_user
+      POSTGRES_PASSWORD: test_password
+      POSTGRES_DB: ecommerce_test
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test_user -d ecommerce_test"]
+      interval: 2s
+      timeout: 2s
+      retries: 10
+
+  tests:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: test
+    depends_on:
+      db_test:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://test_user:test_password@db_test:5432/ecommerce_test
+      DB_NULLPOOL: "true"
+      GEMINI_API_KEY: ""
+      DEBUG_AI: "false"
+      SEED_SYNTHETIC_USERS: "true"
+      RECOMMENDATION_CACHE_TTL_SECONDS: "600"

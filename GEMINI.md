@@ -20,3 +20,5 @@ Stack (fixed, do not change): FastAPI (Python 3.12, async SQLAlchemy 2.0, Pydant
 - Do not disable TLS/SSL verification anywhere.
 - NEVER read, create, modify, rename or delete any `.env` file (root or backend/). Only `.env.example` may be edited.
 - Never print, log or echo environment variable values.
+- Never change the corporate CA block in the Dockerfiles: backend uses `COPY certs/ /usr/local/share/ca-certificates/corp/` + `update-ca-certificates`; frontend uses `NODE_EXTRA_CA_CERTS` from `frontend/certs/`. Do not rename or move the `certs/` folders.
+

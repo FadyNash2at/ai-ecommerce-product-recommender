@@ -5,16 +5,19 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import declarative_base
+from sqlalchemy.pool import NullPool
 from app.config import settings
 
 # Handle SQLite vs PostgreSQL connection options
 engine_kwargs = {}
 if settings.DATABASE_URL.startswith("sqlite"):
     engine_kwargs["connect_args"] = {"check_same_thread": False}
+    if settings.DB_NULLPOOL:
+        engine_kwargs["poolclass"] = NullPool
+elif settings.DB_NULLPOOL:
+    engine_kwargs["poolclass"] = NullPool  # NO pool_size / max_overflow / pool_pre_ping with NullPool
 else:
-    engine_kwargs["pool_pre_ping"] = True
-    engine_kwargs["pool_size"] = 10
-    engine_kwargs["max_overflow"] = 20
+    engine_kwargs.update(pool_pre_ping=True, pool_size=10, max_overflow=20)
 
 engine = create_async_engine(settings.DATABASE_URL, echo=False, **engine_kwargs)
 

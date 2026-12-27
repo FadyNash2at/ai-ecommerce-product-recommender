@@ -13,6 +13,10 @@ class Settings(BaseSettings):
         default="sqlite+aiosqlite:///./ecommerce.db",
         description="Async database connection string"
     )
+    DB_NULLPOOL: bool = Field(
+        default=False,
+        description="Disable connection pooling (tests only)"
+    )
     GEMINI_API_KEY: str = Field(
         default="",
         description="Google Gemini Studio API Key"

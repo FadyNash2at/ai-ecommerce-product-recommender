@@ -314,20 +314,39 @@ To ensure the application remains responsive, cost-efficient, and resilient agai
 
 ## 8. Automated Verification & Testing
 
-To run the automated integration test suite:
+### One-Command Disposable Test Suite (PostgreSQL + Mocked Gemini)
+
+Execute the full backend test suite in a single command against an isolated, throwaway PostgreSQL container with strict Gemini API mocking and code coverage:
+
+```bash
+docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
+docker compose -f docker-compose.test.yml down -v
+```
+
+**What this command does**:
+1. **Throwaway In-Memory Database**: Spawns a dedicated PostgreSQL 16 container (`db_test`) backed by an in-memory `tmpfs` volume (`/var/lib/postgresql/data`) without publishing host ports, ensuring zero host state pollution and high-speed I/O.
+2. **Healthcheck Synchronization**: Waits for PostgreSQL to be completely ready via native `pg_isready` healthcheck before launching test execution.
+3. **Automated Migration & Coverage**: Builds the multi-stage `test` target from `backend/Dockerfile` with `requirements-dev.txt`, runs all pending migrations (`alembic upgrade head`), and executes pytest with terminal coverage reporting (`--cov=app --cov-report=term-missing`).
+4. **Strict Gemini Mocking & Isolation**: Sets `GEMINI_API_KEY=""` and enforces an autouse test fixture that automatically fails any test attempting to instantiate a real `google.genai.Client`.
+5. **Clean Tear-Down**: `docker compose -f docker-compose.test.yml down -v` cleanly removes the disposable containers and volumes.
+
+### Quick Local Run (SQLite)
+
+For rapid developer iteration without Docker:
 
 ```bash
 cd backend
-python -m pytest tests/test_api.py -v
+pytest -q --cov=app --cov-report=term-missing
 ```
 
-**Test Coverage**:
-- `test_health_and_root`: Validates system status and project metadata.
-- `test_list_products_and_categories`: Tests pagination, category filtering, and search.
-- `test_interaction_and_session`: Tests recording likes and ratings, session persistence, and recommendation generation with self-exclusion validation.
-- `test_gemini_quota_protection_and_cache`: Tests TTL cache hits, single-flight execution, force refresh, and cache invalidation on interaction updates.
-- `test_gemini_top_up_and_rate_limit_cooldown`: Tests heuristic candidate top-up and HTTP 429 rate limit circuit breaking.
-- `test_debug_ai_and_fallback_never_cached_and_no_fake_confidence`: Tests `DEBUG_AI` payload redaction, fallback cache immunity, and zero hard-coded confidence values.
+**Test Suite Coverage Areas** (19 Integration & Unit Tests):
+- **Area 1: Products & Database Migrations**: Alembic migration head validation (`alembic_version` contains `0004`), category taxonomy, product pagination, search filters, seed idempotency, and PostgreSQL sequence synchronization.
+- **Area 2: Likes & Ratings Interactions**: Disentangled like flag vs 1-5 star ratings, unlike state preservation, atomic interaction upserting, and validation bounds.
+- **Area 3: Sessions & History Management**: Session creation, display name updates, client-scoped session listing (`X-Client-ID`), history pagination/ordering, and synthetic demo session immutability.
+- **Area 4: Recommendations Engine**: Stateless recommendations (`product_ids` payload), grounding candidate deduplication, candidate bounds, and API key redaction in error traces.
+- **Area 5: Collaborative Filtering & Personas**: Seeded synthetic user personas, co-like clusters, and the collaborative `/api/products/{id}/also-liked` endpoint.
+- **Area 6: Cache, Quota Protection & Cooldown**: In-memory TTL cache hits, single-flight lock deduplication, cache bypass (`refresh=true`), heuristic candidate top-up, and HTTP 429 rate limit circuit breaking.
+- **Area 7: Error Handling & Hygiene**: Global unhandled exception handler returning sanitized HTTP 500 JSON without leaking tracebacks or secrets, and eager loading of interaction products eliminating N+1 queries.
 
 ---
 
