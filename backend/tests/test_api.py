@@ -284,4 +284,106 @@ async def test_sync_products_id_sequence(monkeypatch):
     assert "pg_get_serial_sequence('products', 'id')" in str(call_arg)
 
 
+@pytest.mark.asyncio
+async def test_separated_like_and_rating_signals():
+    transport = httpx.ASGITransport(app=app)
+    session_id = str(uuid.uuid4())
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Rate 1 star on a new product -> is_liked false; it is NOT in session liked_products but IS in rated_products
+        rate1_resp = await client.post(
+            "/api/products/rate",
+            json={"session_id": session_id, "product_id": 3, "score": 1},
+        )
+        assert rate1_resp.status_code == 200
+        rate1_data = rate1_resp.json()
+        assert rate1_data["is_liked"] is False
+        assert rate1_data["rating"] == 1
+
+        sess_resp = await client.get(f"/api/user/session?session_id={session_id}")
+        assert sess_resp.status_code == 200
+        sess_data = sess_resp.json()
+        liked_ids = [p["id"] for p in sess_data["liked_products"]]
+        rated_ids = [p["id"] for p in sess_data["rated_products"]]
+        assert 3 not in liked_ids
+        assert 3 in rated_ids
+
+        # 2. Like, then rate 2 -> still liked. Unlike -> rating 2 kept
+        like4_resp = await client.post(
+            "/api/products/like",
+            json={"session_id": session_id, "product_id": 4, "is_liked": True},
+        )
+        assert like4_resp.status_code == 200
+        assert like4_resp.json()["is_liked"] is True
+
+        rate4_resp = await client.post(
+            "/api/products/rate",
+            json={"session_id": session_id, "product_id": 4, "score": 2},
+        )
+        assert rate4_resp.status_code == 200
+        assert rate4_resp.json()["is_liked"] is True
+        assert rate4_resp.json()["rating"] == 2
+
+        unlike4_resp = await client.post(
+            "/api/products/like",
+            json={"session_id": session_id, "product_id": 4, "is_liked": False},
+        )
+        assert unlike4_resp.status_code == 200
+        assert unlike4_resp.json()["is_liked"] is False
+        assert unlike4_resp.json()["rating"] == 2
+
+        # 3. Rate then rate with score null on an unliked product -> no interaction row left
+        rate5_resp = await client.post(
+            "/api/products/rate",
+            json={"session_id": session_id, "product_id": 5, "score": 3},
+        )
+        assert rate5_resp.status_code == 200
+        assert rate5_resp.json()["rating"] == 3
+
+        clear5_resp = await client.post(
+            "/api/products/rate",
+            json={"session_id": session_id, "product_id": 5, "score": None},
+        )
+        assert clear5_resp.status_code == 200
+        assert clear5_resp.json()["id"] == 0
+        assert clear5_resp.json()["rating"] is None
+        assert clear5_resp.json()["is_liked"] is False
+
+        list_resp = await client.get(f"/api/interactions/{session_id}")
+        assert list_resp.status_code == 200
+        all_prod_ids = [i["product_id"] for i in list_resp.json()]
+        assert 5 not in all_prod_ids
+
+        # 4. Rate score 6 -> 422; rate product 999999 -> 404
+        bad_score_resp = await client.post(
+            "/api/products/rate",
+            json={"session_id": session_id, "product_id": 1, "score": 6},
+        )
+        assert bad_score_resp.status_code == 422
+
+        not_found_resp = await client.post(
+            "/api/products/rate",
+            json={"session_id": session_id, "product_id": 999999, "score": 4},
+        )
+        assert not_found_resp.status_code == 404
+
+        # 5. Recommendations: like product A, rate product B 1 star -> based_on_product_ids == [A] and B is not recommended
+        rec_session = str(uuid.uuid4())
+        await client.post(
+            "/api/products/like",
+            json={"session_id": rec_session, "product_id": 1, "is_liked": True},
+        )
+        await client.post(
+            "/api/products/rate",
+            json={"session_id": rec_session, "product_id": 2, "score": 1},
+        )
+
+        rec_resp = await client.get(f"/api/recommendations?session_id={rec_session}&limit=4")
+        assert rec_resp.status_code == 200
+        rec_data = rec_resp.json()
+        assert rec_data["based_on_product_ids"] == [1]
+        rec_ids = [r["id"] for r in rec_data["recommendations"]]
+        assert 2 not in rec_ids
+
+
 

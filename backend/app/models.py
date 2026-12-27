@@ -52,9 +52,10 @@ class Interaction(Base):
     id = Column(Integer, primary_key=True, index=True, autoincrement=True)
     session_id = Column(String(36), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=False, index=True)
     product_id = Column(Integer, ForeignKey("products.id", ondelete="CASCADE"), nullable=False, index=True)
-    is_liked = Column(Boolean, default=True, nullable=False)
+    is_liked = Column(Boolean, default=False, server_default=func.false(), nullable=False)
     rating = Column(Integer, nullable=True)  # Optional: 1-5 scale
     created_at = Column(DateTime(timezone=True), server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
     product = relationship("Product", back_populates="interactions")
     session = relationship("Session", back_populates="interactions")

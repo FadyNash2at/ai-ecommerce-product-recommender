@@ -5,7 +5,7 @@ import type { Product } from '../types';
 interface ProductCardProps {
   product: Product;
   onLikeToggle: (productId: number, newLikedState: boolean) => Promise<void>;
-  onRate: (productId: number, rating: number) => Promise<void>;
+  onRate: (productId: number, rating: number | null) => Promise<void>;
   onProductClick?: (product: Product) => void;
 }
 
@@ -31,7 +31,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
   const handleStarClick = async (star: number, e: React.MouseEvent) => {
     e.stopPropagation();
-    await onRate(product.id, star);
+    const newRating = product.user_rating === star ? null : star;
+    await onRate(product.id, newRating);
   };
 
   const handleCardClick = () => {
@@ -176,7 +177,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
                     onMouseLeave={() => setHoverRating(null)}
                     onClick={(e) => handleStarClick(star, e)}
                     className="p-0.5 text-slate-300 hover:text-amber-400 transition-colors"
-                    title={`Rate ${star} star${star > 1 ? 's' : ''}`}
+                    title="Click to rate - click again to clear"
                   >
                     <Star
                       className={`w-3.5 h-3.5 ${

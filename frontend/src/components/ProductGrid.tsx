@@ -15,7 +15,7 @@ interface ProductGridProps {
   onPageChange: (newPage: number) => void;
   isLoading: boolean;
   onLikeToggle: (productId: number, newLikedState: boolean) => Promise<void>;
-  onRate: (productId: number, rating: number) => Promise<void>;
+  onRate: (productId: number, rating: number | null) => Promise<void>;
   onProductClick?: (product: Product) => void;
 }
 

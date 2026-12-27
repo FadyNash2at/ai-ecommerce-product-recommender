@@ -12,7 +12,7 @@ interface ProductDetailsModalProps {
   product: Product | null;
   onClose: () => void;
   onLikeToggle: (productId: number, newLikedState: boolean) => Promise<void>;
-  onRate: (productId: number, rating: number) => Promise<void>;
+  onRate: (productId: number, rating: number | null) => Promise<void>;
 }
 
 export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
@@ -54,7 +54,8 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
   };
 
   const handleStarClick = async (star: number) => {
-    await onRate(product.id, star);
+    const newRating = product.user_rating === star ? null : star;
+    await onRate(product.id, newRating);
   };
 
   const specsList = product.specs ? Object.entries(product.specs) : [];
@@ -263,7 +264,7 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
                         onMouseLeave={() => setHoverRating(null)}
                         onClick={() => handleStarClick(star)}
                         className="p-1 text-slate-300 hover:text-amber-400 transition-colors"
-                        title={`Rate ${star} star${star > 1 ? 's' : ''}`}
+                        title="Click to rate - click again to clear"
                       >
                         <Star
                           className={`w-5 h-5 ${

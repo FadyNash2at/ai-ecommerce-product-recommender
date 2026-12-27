@@ -45,11 +45,28 @@ class PaginatedProductsResponse(BaseModel):
 # -----------------------------------------------------------------------------
 # Interaction Schemas
 # -----------------------------------------------------------------------------
-class InteractionCreate(BaseModel):
+class LikeRequest(BaseModel):
     session_id: str = Field(..., description="Active client session UUID")
     product_id: int = Field(..., description="ID of the product being interacted with")
     is_liked: bool = Field(default=True, description="Whether the product is liked or unliked")
-    rating: Optional[int] = Field(default=None, ge=1, le=5, description="Optional 1-5 rating")
+    rating: Optional[int] = Field(default=None, ge=1, le=5, description="Optional 1-5 rating (deprecated)")
+
+    @field_validator("session_id")
+    @classmethod
+    def validate_and_normalize_session_id(cls, v: str) -> str:
+        try:
+            return str(uuid.UUID(v)).lower()
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError("Invalid session_id: must be a UUID")
+
+
+InteractionCreate = LikeRequest
+
+
+class RateRequest(BaseModel):
+    session_id: str = Field(..., description="Active client session UUID")
+    product_id: int = Field(..., description="ID of the product being interacted with")
+    score: Optional[int] = Field(default=None, ge=1, le=5, description="1-5 rating score, or None to clear")
 
     @field_validator("session_id")
     @classmethod
@@ -83,6 +100,7 @@ class SessionOut(BaseModel):
     id: str
     created_at: Optional[datetime] = None
     liked_products: List[ProductOut] = Field(default_factory=list)
+    rated_products: List[ProductOut] = Field(default_factory=list)
     total_interactions: int = 0
 
     model_config = ConfigDict(from_attributes=True)

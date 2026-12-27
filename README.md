@@ -197,11 +197,19 @@ All endpoints are prefixed with `/api`. Interactive documentation and testing ar
 | `GET` | `/api/products` | Paginated catalog with like state | `category`, `search`, `sort_by`, `page`, `page_size`, `session_id` | `PaginatedProductsResponse` |
 | `GET` | `/api/products/categories`| List all unique categories | None | `["Beauty & Wellness", "Electronics", ...]` |
 | `GET` | `/api/products/{id}` | Single product details | `session_id` | `ProductOut` |
-| `POST`| `/api/products/like` | Like/rate a product in session | `{ "session_id": "uuid", "product_id": 1, "is_liked": true, "rating": 5 }` | `InteractionOut` |
+| `POST`| `/api/products/like` | Like or unlike a product in session (rating field deprecated) | `{ "session_id": "uuid", "product_id": 1, "is_liked": true }` | `InteractionOut` |
+| `POST`| `/api/products/rate` | Rate 1-5 stars or clear rating (`score: null`) | `{ "session_id": "uuid", "product_id": 1, "score": 4 }` | `InteractionOut` |
 | `GET` | `/api/recommendations` | Fetch AI recommendations | `session_id`, `limit=4` | `RecommendationResponse` |
 | `POST`| `/api/recommendations` | POST variant for recommendations | `{ "session_id": "uuid", "limit": 4 }` | `RecommendationResponse` |
-| `GET` | `/api/user/session` | Inspect current session & likes | `session_id` | `SessionOut` |
-| `POST`| `/api/user/session/reset`| Reset all likes for a session | `session_id` | `SessionOut` |
+| `GET` | `/api/user/session` | Inspect current session, liked & rated items | `session_id` | `SessionOut` |
+| `POST`| `/api/user/session/reset`| Reset all likes and ratings for a session | `session_id` | `SessionOut` |
+
+### Interaction Signal Classification
+Likes and ratings are treated as independent behavioral signals:
+- **Positive Signals**: Products where `is_liked == True` OR user `rating >= 4`. These constitute the ingested user taste profile and `based_on_product_ids`.
+- **Negative Signals**: Products where user `rating <= 2` AND `is_liked == False`. These products are strictly excluded from candidates, penalised in heuristic fallback scoring (-2.0 category, -1.0 per tag), and passed to the Gemini prompt under a dedicated "Disliked products (AVOID recommending similar items)" block.
+- **Neutral Signals**: Products with `rating == 3` without a like are ignored as neutral feedback.
+- **Table Hygiene**: If a product has `is_liked == False` and its rating is cleared (`score: null`), its interaction record is automatically deleted from the database.
 
 ---
 

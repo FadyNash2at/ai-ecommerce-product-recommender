@@ -62,6 +62,7 @@ export interface SessionData {
   id: string;
   created_at?: string;
   liked_products: Product[];
+  rated_products: Product[];
   total_interactions: number;
 }
 

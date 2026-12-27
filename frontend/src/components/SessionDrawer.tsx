@@ -7,6 +7,7 @@ import {
   RotateCcw,
   PlusCircle,
   Heart,
+  Star,
   Trash2,
 } from 'lucide-react';
 import type { SessionData, Product } from '../types';
@@ -133,7 +134,8 @@ export const SessionDrawer: React.FC<SessionDrawerProps> = ({
 
               <div className="flex items-center justify-between text-xs text-slate-500 pt-1">
                 <span>Total Interactions: <strong className="text-slate-800">{sessionData?.total_interactions ?? 0}</strong></span>
-                <span>Liked Items: <strong className="text-rose-600">{sessionData?.liked_products.length ?? 0}</strong></span>
+                <span>Liked: <strong className="text-rose-600">{sessionData?.liked_products.length ?? 0}</strong></span>
+                <span>Rated: <strong className="text-amber-600">{sessionData?.rated_products?.length ?? 0}</strong></span>
               </div>
             </div>
 
@@ -257,6 +259,77 @@ export const SessionDrawer: React.FC<SessionDrawerProps> = ({
                   <Heart className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                   <p className="text-xs text-slate-500">No liked products yet in this session.</p>
                   <p className="text-[11px] text-slate-400 mt-1">Tap the heart on any item to get started!</p>
+                </div>
+              )}
+            </div>
+
+            {/* Rated Items in Session */}
+            <div className="space-y-3 pt-2">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                  <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
+                  <span>Rated in this Session ({sessionData?.rated_products?.length ?? 0})</span>
+                </h4>
+              </div>
+
+              {sessionData && sessionData.rated_products && sessionData.rated_products.length > 0 ? (
+                <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                  {sessionData.rated_products.map((p) => (
+                    <div
+                      key={p.id}
+                      onClick={() => {
+                        onProductClick?.(p);
+                        onClose();
+                      }}
+                      className="p-2.5 bg-slate-50 border border-slate-200/80 rounded-xl flex items-center justify-between gap-3 group hover:border-brand-300 hover:bg-white transition-all cursor-pointer"
+                      title="Click to view details and specifications"
+                    >
+                      <img
+                        src={p.image_url || `/products/product-${p.id}.svg`}
+                        alt={p.title}
+                        className="w-12 h-12 object-cover rounded-lg shrink-0"
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          const fallback = `/products/product-${p.id}.svg`;
+                          if (!target.src.endsWith(fallback)) {
+                            target.src = fallback;
+                          }
+                        }}
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <h5 className="text-xs font-semibold text-slate-800 truncate group-hover:text-brand-600 transition-colors">
+                            {p.title}
+                          </h5>
+                          {p.is_liked && (
+                            <span title="Also liked">
+                              <Heart className="w-3 h-3 text-rose-500 fill-rose-500 shrink-0" />
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 flex items-center gap-2 mt-0.5">
+                          <span>${p.price.toFixed(2)}</span>
+                          <span>•</span>
+                          <span className="text-slate-400">{p.category}</span>
+                          {p.user_rating && (
+                            <>
+                              <span>•</span>
+                              <span className="text-amber-500 font-bold flex items-center gap-0.5">
+                                <Star className="w-3 h-3 fill-amber-500 text-amber-500" />
+                                {p.user_rating}★
+                              </span>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  <Star className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                  <p className="text-xs text-slate-500">No rated products yet in this session.</p>
+                  <p className="text-[11px] text-slate-400 mt-1">Rate items with 1-5 stars to guide your AI recommendations!</p>
                 </div>
               )}
             </div>

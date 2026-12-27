@@ -149,17 +149,17 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleRate = async (productId: number, rating: number) => {
-    // Optimistic UI update on catalog & active modal
+  const handleRate = async (productId: number, rating: number | null) => {
+    // Optimistic UI update of user_rating ONLY (do not set is_liked)
     setProducts((prev) =>
-      prev.map((p) => (p.id === productId ? { ...p, user_rating: rating, is_liked: true } : p))
+      prev.map((p) => (p.id === productId ? { ...p, user_rating: rating } : p))
     );
     setSelectedProduct((prev) =>
-      prev && prev.id === productId ? { ...prev, user_rating: rating, is_liked: true } : prev
+      prev && prev.id === productId ? { ...prev, user_rating: rating } : prev
     );
 
     try {
-      await api.likeProduct(productId, true, rating);
+      await api.rateProduct(productId, rating);
       await loadSession();
       await loadRecommendations(true);
     } catch (err) {

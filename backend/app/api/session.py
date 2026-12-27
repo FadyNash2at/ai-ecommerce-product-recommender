@@ -35,21 +35,38 @@ async def get_user_session(
     sess = res.scalar_one()
 
     # Fetch liked products
-    inter_stmt = (
+    liked_stmt = (
         select(Interaction, Product)
         .join(Product, Interaction.product_id == Product.id)
         .where(Interaction.session_id == active_session_id, Interaction.is_liked == True)
-        .order_by(Interaction.created_at.desc())
+        .order_by(Interaction.updated_at.desc())
     )
-    inter_res = await db.execute(inter_stmt)
-    pairs = inter_res.all()
+    liked_res = await db.execute(liked_stmt)
+    liked_pairs = liked_res.all()
 
     liked_products = []
-    for inter, prod in pairs:
+    for inter, prod in liked_pairs:
         p_out = ProductOut.model_validate(prod)
         p_out.is_liked = True
         p_out.user_rating = inter.rating
         liked_products.append(p_out)
+
+    # Fetch rated products
+    rated_stmt = (
+        select(Interaction, Product)
+        .join(Product, Interaction.product_id == Product.id)
+        .where(Interaction.session_id == active_session_id, Interaction.rating.isnot(None))
+        .order_by(Interaction.updated_at.desc())
+    )
+    rated_res = await db.execute(rated_stmt)
+    rated_pairs = rated_res.all()
+
+    rated_products = []
+    for inter, prod in rated_pairs:
+        p_out = ProductOut.model_validate(prod)
+        p_out.is_liked = inter.is_liked
+        p_out.user_rating = inter.rating
+        rated_products.append(p_out)
 
     # Total interactions count
     count_stmt = select(func.count(Interaction.id)).where(Interaction.session_id == active_session_id)
@@ -60,6 +77,7 @@ async def get_user_session(
         id=sess.id,
         created_at=sess.created_at,
         liked_products=liked_products,
+        rated_products=rated_products,
         total_interactions=total_interactions,
     )
 

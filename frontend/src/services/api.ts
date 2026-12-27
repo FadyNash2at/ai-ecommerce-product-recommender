@@ -114,16 +114,29 @@ export const api = {
   },
 
   /**
-   * Toggle like or submit rating for a product
+   * Toggle like for a product
    */
-  async likeProduct(productId: number, isLiked: boolean, rating?: number | null): Promise<any> {
+  async likeProduct(productId: number, isLiked: boolean): Promise<any> {
     return request('/products/like', {
       method: 'POST',
       body: JSON.stringify({
         session_id: getSessionId(),
         product_id: productId,
         is_liked: isLiked,
-        rating: rating ?? null,
+      }),
+    });
+  },
+
+  /**
+   * Submit or clear (score=null) a rating for a product
+   */
+  async rateProduct(productId: number, score: number | null): Promise<any> {
+    return request('/products/rate', {
+      method: 'POST',
+      body: JSON.stringify({
+        session_id: getSessionId(),
+        product_id: productId,
+        score: score ?? null,
       }),
     });
   },
