@@ -1,9 +1,10 @@
 import math
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, Header, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select, func, distinct, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import get_optional_session_id
 from app.database import get_db
 from app.models import Product, Interaction
 from app.schemas import PaginatedProductsResponse, ProductOut
@@ -27,14 +28,13 @@ async def list_products(
     sort_by: Optional[str] = Query("popular", description="popular, price_asc, price_desc, rating"),
     page: int = Query(1, ge=1, description="Page number"),
     page_size: int = Query(12, ge=1, le=50, description="Items per page"),
-    session_id: Optional[str] = Query(None, description="Active session ID to map liked status"),
-    x_session_id: Optional[str] = Header(None, alias="X-Session-ID"),
+    session_id: Optional[str] = Depends(get_optional_session_id),
     db: AsyncSession = Depends(get_db),
 ):
     """
     List products with pagination, search, category filter, and session like status.
     """
-    active_session_id = session_id or x_session_id
+    active_session_id = session_id
 
     # Base query for products
     query = select(Product)
@@ -114,12 +114,11 @@ async def list_products(
 @router.get("/{product_id}", response_model=ProductOut)
 async def get_product(
     product_id: int,
-    session_id: Optional[str] = Query(None),
-    x_session_id: Optional[str] = Header(None, alias="X-Session-ID"),
+    session_id: Optional[str] = Depends(get_optional_session_id),
     db: AsyncSession = Depends(get_db),
 ):
     """Retrieve details for a single product."""
-    active_session_id = session_id or x_session_id
+    active_session_id = session_id
     stmt = select(Product).where(Product.id == product_id)
     result = await db.execute(stmt)
     product = result.scalar_one_or_none()

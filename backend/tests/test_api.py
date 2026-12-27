@@ -53,7 +53,7 @@ async def test_list_products_and_categories():
 @pytest.mark.asyncio
 async def test_interaction_and_session():
     transport = httpx.ASGITransport(app=app)
-    session_id = f"test-session-{uuid.uuid4()}"
+    session_id = str(uuid.uuid4())
 
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         # 1. Like product #1
@@ -162,4 +162,36 @@ async def test_recommender_service_sdk_and_security(monkeypatch):
     assert res is None
     assert secret_key not in error_msg
     assert "[REDACTED]" in error_msg
+
+
+@pytest.mark.asyncio
+async def test_session_id_uuid_validation():
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. POST /api/products/like with session_id "not-a-uuid" -> 422
+        bad_like_resp = await client.post(
+            "/api/products/like",
+            json={"session_id": "not-a-uuid", "product_id": 1, "is_liked": True},
+        )
+        assert bad_like_resp.status_code == 422
+
+        # 2. GET /api/recommendations with header X-Session-ID "abc" -> 422
+        bad_header_resp = await client.get(
+            "/api/recommendations",
+            headers={"X-Session-ID": "abc"},
+        )
+        assert bad_header_resp.status_code == 422
+
+        # 3. An uppercase UUID is accepted and the response session_id is lowercase
+        raw_uuid = str(uuid.uuid4())
+        uppercase_uuid = raw_uuid.upper()
+        lowercase_uuid = raw_uuid.lower()
+
+        rec_resp = await client.get(
+            f"/api/recommendations?session_id={uppercase_uuid}&limit=2"
+        )
+        assert rec_resp.status_code == 200
+        rec_data = rec_resp.json()
+        assert rec_data["session_id"] == lowercase_uuid
+
 

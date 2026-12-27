@@ -1,9 +1,10 @@
 import uuid
 from typing import Optional
-from fastapi import APIRouter, Depends, Query, Header
+from fastapi import APIRouter, Depends
 from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import get_session_id, get_optional_session_id
 from app.database import get_db
 from app.models import Session, Interaction, Product
 from app.schemas import SessionOut, ProductOut
@@ -13,14 +14,13 @@ router = APIRouter(prefix="/user", tags=["Session"])
 
 @router.get("/session", response_model=SessionOut)
 async def get_user_session(
-    session_id: Optional[str] = Query(None, description="Client session UUID"),
-    x_session_id: Optional[str] = Header(None, alias="X-Session-ID"),
+    session_id: Optional[str] = Depends(get_optional_session_id),
     db: AsyncSession = Depends(get_db),
 ):
     """
     Retrieve or initialize the active user session, including liked items and interaction counts.
     """
-    active_session_id = session_id or x_session_id
+    active_session_id = session_id
 
     if not active_session_id:
         active_session_id = str(uuid.uuid4())
@@ -68,7 +68,7 @@ async def get_user_session(
 
 @router.post("/session/reset", response_model=SessionOut)
 async def reset_user_session(
-    session_id: str = Query(..., description="Session UUID to reset"),
+    session_id: str = Depends(get_session_id),
     db: AsyncSession = Depends(get_db),
 ):
     """

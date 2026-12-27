@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { SessionData, Product } from '../types';
+import { generateUuidV4 } from '../services/api';
 
 interface SessionDrawerProps {
   isOpen: boolean;
@@ -33,6 +34,7 @@ export const SessionDrawer: React.FC<SessionDrawerProps> = ({
   const [copied, setCopied] = useState(false);
   const [customSessionId, setCustomSessionId] = useState('');
   const [isResetting, setIsResetting] = useState(false);
+  const [switchError, setSwitchError] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -46,17 +48,26 @@ export const SessionDrawer: React.FC<SessionDrawerProps> = ({
 
   const handleSwitchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (customSessionId.trim()) {
-      await onSwitchSession(customSessionId.trim());
-      setCustomSessionId('');
+    setSwitchError(null);
+    const targetId = customSessionId.trim();
+    if (targetId) {
+      try {
+        await onSwitchSession(targetId);
+        setCustomSessionId('');
+      } catch (err) {
+        setSwitchError(err instanceof Error ? err.message : 'Invalid session ID');
+      }
     }
   };
 
   const handleCreateNew = async () => {
-    const freshId = typeof crypto !== 'undefined' && crypto.randomUUID
-      ? crypto.randomUUID()
-      : 'sess_' + Math.random().toString(36).substring(2, 15);
-    await onSwitchSession(freshId);
+    setSwitchError(null);
+    try {
+      const freshId = generateUuidV4();
+      await onSwitchSession(freshId);
+    } catch (err) {
+      setSwitchError(err instanceof Error ? err.message : 'Failed to generate session ID');
+    }
   };
 
   const handleReset = async () => {
@@ -156,8 +167,15 @@ export const SessionDrawer: React.FC<SessionDrawerProps> = ({
                   type="text"
                   placeholder="Paste UUID..."
                   value={customSessionId}
-                  onChange={(e) => setCustomSessionId(e.target.value)}
-                  className="flex-1 px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono focus:bg-white focus:border-brand-500 outline-none"
+                  onChange={(e) => {
+                    setCustomSessionId(e.target.value);
+                    if (switchError) setSwitchError(null);
+                  }}
+                  className={`flex-1 px-3 py-2 text-xs bg-slate-50 border rounded-xl font-mono focus:bg-white outline-none transition-colors ${
+                    switchError
+                      ? 'border-rose-300 focus:border-rose-500'
+                      : 'border-slate-200 focus:border-brand-500'
+                  }`}
                 />
                 <button
                   type="submit"
@@ -167,6 +185,9 @@ export const SessionDrawer: React.FC<SessionDrawerProps> = ({
                   Switch
                 </button>
               </div>
+              {switchError && (
+                <p className="text-xs text-rose-600 font-medium">{switchError}</p>
+              )}
             </form>
 
             {/* Liked Items in Session */}

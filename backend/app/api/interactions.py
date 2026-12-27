@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.deps import normalize_session_id
 from app.database import get_db
 from app.models import Interaction, Product, Session
 from app.schemas import InteractionCreate, InteractionOut
@@ -79,6 +80,7 @@ async def list_session_interactions(
     db: AsyncSession = Depends(get_db),
 ):
     """Retrieve all recorded interactions for a specific session."""
+    session_id = normalize_session_id(session_id)
     stmt = (
         select(Interaction)
         .where(Interaction.session_id == session_id)

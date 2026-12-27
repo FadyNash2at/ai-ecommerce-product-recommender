@@ -10,17 +10,40 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL
 
 const SESSION_KEY = 'gemini_ecommerce_session_id';
 
+export const UUID_V4_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/**
+ * Generate an RFC 4122 v4 compliant UUID using cryptographically secure random values.
+ * Falls back to crypto.getRandomValues when crypto.randomUUID is unavailable (e.g. non-secure contexts).
+ */
+export function generateUuidV4(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    // Set version nibble to 4 (0100xxxx)
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    // Set variant bits to 10xx (10xxxxxx)
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+
+    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
+  }
+
+  throw new Error('Web Crypto API is required for UUID generation');
+}
+
 /**
  * Get or initialize persistent anonymous session ID
  */
 export function getSessionId(): string {
   let sessionId = localStorage.getItem(SESSION_KEY);
-  if (!sessionId) {
-    if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-      sessionId = crypto.randomUUID();
-    } else {
-      sessionId = 'sess_' + Math.random().toString(36).substring(2, 15);
-    }
+  if (!sessionId || !UUID_V4_REGEX.test(sessionId)) {
+    sessionId = generateUuidV4();
     localStorage.setItem(SESSION_KEY, sessionId);
   }
   return sessionId;
@@ -30,7 +53,11 @@ export function getSessionId(): string {
  * Set or switch to a new session ID
  */
 export function setSessionId(newId: string): void {
-  localStorage.setItem(SESSION_KEY, newId);
+  const trimmed = newId.trim();
+  if (!UUID_V4_REGEX.test(trimmed)) {
+    throw new Error('Invalid session ID');
+  }
+  localStorage.setItem(SESSION_KEY, trimmed.toLowerCase());
 }
 
 /**

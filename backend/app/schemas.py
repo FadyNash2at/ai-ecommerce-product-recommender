@@ -1,6 +1,7 @@
+import uuid
 from datetime import datetime
 from typing import List, Optional
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, field_validator
 
 
 # -----------------------------------------------------------------------------
@@ -49,6 +50,14 @@ class InteractionCreate(BaseModel):
     product_id: int = Field(..., description="ID of the product being interacted with")
     is_liked: bool = Field(default=True, description="Whether the product is liked or unliked")
     rating: Optional[int] = Field(default=None, ge=1, le=5, description="Optional 1-5 rating")
+
+    @field_validator("session_id")
+    @classmethod
+    def validate_and_normalize_session_id(cls, v: str) -> str:
+        try:
+            return str(uuid.UUID(v)).lower()
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError("Invalid session_id: must be a UUID")
 
 
 class InteractionOut(BaseModel):
@@ -113,6 +122,14 @@ class AIMetadata(BaseModel):
 class RecommendationRequest(BaseModel):
     session_id: str = Field(..., description="Active session UUID")
     limit: Optional[int] = Field(default=4, ge=1, le=10)
+
+    @field_validator("session_id")
+    @classmethod
+    def validate_and_normalize_session_id(cls, v: str) -> str:
+        try:
+            return str(uuid.UUID(v)).lower()
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError("Invalid session_id: must be a UUID")
 
 
 class RecommendationResponse(BaseModel):
