@@ -17,6 +17,54 @@ const CLIENT_KEY = 'novacommerce_client_id';
 export const UUID_V4_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+export class ApiError extends Error {
+  status: number;
+  detail: string;
+  code?: string;
+
+  constructor(status: number, detail: string, code?: string) {
+    super(detail);
+    this.name = 'ApiError';
+    this.status = status;
+    this.detail = detail;
+    this.code = code;
+    Object.setPrototypeOf(this, ApiError.prototype);
+  }
+}
+
+/**
+ * Maps an API error or unknown error to a user-friendly message.
+ */
+export function friendlyMessage(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 0) {
+      return err.detail;
+    }
+    if (err.status === 403) {
+      return 'This session is read-only (demo user).';
+    }
+    if (err.status === 404) {
+      return 'Not found - the session may have been reset.';
+    }
+    if (err.status === 422) {
+      return `Invalid input: ${err.detail}`;
+    }
+    if (err.status === 429) {
+      return 'Too many requests - please wait a moment.';
+    }
+    if (err.status >= 500) {
+      return 'Server error. Please try again.';
+    }
+    return err.detail || 'An unexpected error occurred.';
+  }
+
+  if (err instanceof Error) {
+    return err.message;
+  }
+
+  return 'An unexpected error occurred.';
+}
+
 /**
  * Generate an RFC 4122 v4 compliant UUID using cryptographically secure random values.
  * Falls back to crypto.getRandomValues when crypto.randomUUID is unavailable (e.g. non-secure contexts).
@@ -77,7 +125,7 @@ export function setSessionId(newId: string): void {
 }
 
 /**
- * Internal helper for authenticated fetch requests
+ * Internal helper for authenticated fetch requests with timeout and structured error handling
  */
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const sessionId = getSessionId();
@@ -86,17 +134,68 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
     'Content-Type': 'application/json',
     'X-Session-ID': sessionId,
     'X-Client-ID': clientId,
-    ...(options.headers as Record<string, string> || {}),
+    ...((options.headers as Record<string, string>) || {}),
   };
 
-  const response = await fetch(`${BASE_URL}${endpoint}`, {
-    ...options,
-    headers,
-  });
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 15000);
+
+  // If caller provided an AbortSignal, forward its abort
+  if (options.signal) {
+    options.signal.addEventListener('abort', () => controller.abort());
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}${endpoint}`, {
+      ...options,
+      headers,
+      signal: controller.signal,
+    });
+  } catch (err: unknown) {
+    if (timedOut || (err instanceof DOMException && err.name === 'AbortError')) {
+      throw new ApiError(0, 'The request timed out.');
+    }
+    throw new ApiError(0, 'Cannot reach the server. Is the backend running?');
+  } finally {
+    clearTimeout(timeoutId);
+  }
 
   if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`API Error [${response.status}]: ${errorText || response.statusText}`);
+    let detail = response.statusText || 'Unknown error';
+    let code: string | undefined;
+
+    try {
+      const data = await response.json();
+      if (data && typeof data === 'object') {
+        if (data.code && typeof data.code === 'string') {
+          code = data.code;
+        }
+
+        if (Array.isArray(data.detail)) {
+          // FastAPI validation error array: [{ loc, msg, type }]
+          detail = data.detail
+            .map((item: { loc?: unknown[]; msg?: string }) => {
+              const field = Array.isArray(item.loc) && item.loc.length > 0
+                ? item.loc[item.loc.length - 1]
+                : 'field';
+              return `${field}: ${item.msg || 'invalid value'}`;
+            })
+            .join('; ');
+        } else if (typeof data.detail === 'string') {
+          detail = data.detail;
+        }
+      }
+    } catch {
+      // Non-JSON response, fall back to statusText
+      detail = response.statusText || 'Unknown error';
+    }
+
+    throw new ApiError(response.status, detail, code);
   }
 
   return response.json();

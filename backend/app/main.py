@@ -1,6 +1,7 @@
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -13,6 +14,8 @@ from app.api.products import router as products_router
 from app.api.interactions import router as interactions_router
 from app.api.session import router as session_router
 from app.api.recommendations import router as recommendations_router
+
+logger = logging.getLogger("app.main")
 
 
 @asynccontextmanager
@@ -38,6 +41,25 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
 )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    """
+    Catch-all exception handler for unexpected errors.
+    Logs full server-side traceback and returns a sanitized 500 response.
+    Never leaks stack traces, SQL, or secrets to the client.
+    """
+    logger.exception(
+        "Unhandled server error processing %s %s: %s",
+        request.method,
+        request.url.path,
+        exc,
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error"},
+    )
 
 # Configure Cross-Origin Resource Sharing (CORS)
 app.add_middleware(

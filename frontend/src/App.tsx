@@ -5,11 +5,14 @@ import { ProductGrid } from './components/ProductGrid';
 import { SessionDrawer } from './components/SessionDrawer';
 import { ProductDetailsModal } from './components/ProductDetailsModal';
 import { AIInspectorModal } from './components/AIInspectorModal';
-import { api, getSessionId, setSessionId } from './services/api';
+import { api, getSessionId, setSessionId, friendlyMessage } from './services/api';
+import { useToast } from './components/Toast';
 import type { Product, RecommendationItem, SessionData, AIMetadata } from './types';
 import { Sparkles, ShoppingBag, ShieldCheck, Database, Cpu, Bot, ArrowRight, X } from 'lucide-react';
 
 export const App: React.FC = () => {
+  const { toast } = useToast();
+
   // Session State
   const [sessionId, setSessionIdState] = useState<string>(getSessionId());
   const [sessionData, setSessionData] = useState<SessionData | null>(null);
@@ -36,6 +39,7 @@ export const App: React.FC = () => {
   const [page, setPage] = useState<number>(1);
   const [totalPages, setTotalPages] = useState<number>(1);
   const [isCatalogLoading, setIsCatalogLoading] = useState<boolean>(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
 
   // Recommendations State
   const [recommendations, setRecommendations] = useState<RecommendationItem[]>([]);
@@ -43,6 +47,7 @@ export const App: React.FC = () => {
   const [recomSource, setRecomSource] = useState<string>('fallback_popularity');
   const [isRecomLoading, setIsRecomLoading] = useState<boolean>(true);
   const [isRecomCached, setIsRecomCached] = useState<boolean>(false);
+  const [recomError, setRecomError] = useState<string | null>(null);
 
   // Debounce and single-flight tracking refs
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -83,6 +88,7 @@ export const App: React.FC = () => {
       const thisReqId = ++reqIdRef.current;
       setIsRecomLoading(true);
       setIsRecomCached(false);
+      setRecomError(null);
       try {
         const res = await api.getRecommendations(4, refresh);
         if (thisReqId !== reqIdRef.current) {
@@ -104,6 +110,7 @@ export const App: React.FC = () => {
       } catch (err) {
         if (thisReqId === reqIdRef.current) {
           console.error('Failed to load recommendations:', err);
+          setRecomError(friendlyMessage(err));
         }
       } finally {
         if (thisReqId === reqIdRef.current) {
@@ -155,6 +162,7 @@ export const App: React.FC = () => {
   // Load products catalog
   const loadProducts = useCallback(async () => {
     setIsCatalogLoading(true);
+    setCatalogError(null);
     try {
       const res = await api.getProducts({
         category: selectedCategory,
@@ -168,6 +176,7 @@ export const App: React.FC = () => {
       setTotalPages(res.total_pages);
     } catch (err) {
       console.error('Failed to load products:', err);
+      setCatalogError(friendlyMessage(err));
     } finally {
       setIsCatalogLoading(false);
     }
@@ -222,12 +231,20 @@ export const App: React.FC = () => {
       scheduleDebouncedRecommendations();
     } catch (err) {
       console.error('Error toggling like:', err);
-      // Revert if error
-      await loadProducts();
+      // Revert ONLY the affected product (no full reload)
+      setProducts((prev) =>
+        prev.map((p) => (p.id === productId ? { ...p, is_liked: !newLikedState } : p))
+      );
+      setSelectedProduct((prev) =>
+        prev && prev.id === productId ? { ...prev, is_liked: !newLikedState } : prev
+      );
+      toast.error(friendlyMessage(err));
     }
   };
 
   const handleRate = async (productId: number, rating: number | null) => {
+    const previousRating = products.find((p) => p.id === productId)?.user_rating ?? null;
+
     // Optimistic UI update of user_rating ONLY (do not set is_liked)
     setProducts((prev) =>
       prev.map((p) => (p.id === productId ? { ...p, user_rating: rating } : p))
@@ -244,12 +261,53 @@ export const App: React.FC = () => {
       scheduleDebouncedRecommendations();
     } catch (err) {
       console.error('Error rating product:', err);
-      await loadProducts();
+      // Revert ONLY the affected product (no full reload)
+      setProducts((prev) =>
+        prev.map((p) => (p.id === productId ? { ...p, user_rating: previousRating } : p))
+      );
+      setSelectedProduct((prev) =>
+        prev && prev.id === productId ? { ...prev, user_rating: previousRating } : prev
+      );
+      toast.error(friendlyMessage(err));
     }
   };
 
   const handleUnlikeInDrawer = async (productId: number) => {
-    await handleLikeToggle(productId, false);
+    const removedProduct = sessionData?.liked_products.find((p) => p.id === productId);
+
+    // Optimistic updates
+    if (removedProduct) {
+      setSessionData((prev) =>
+        prev ? { ...prev, liked_products: prev.liked_products.filter((p) => p.id !== productId) } : prev
+      );
+    }
+    setProducts((prev) =>
+      prev.map((p) => (p.id === productId ? { ...p, is_liked: false } : p))
+    );
+    setSelectedProduct((prev) =>
+      prev && prev.id === productId ? { ...prev, is_liked: false } : prev
+    );
+
+    try {
+      await api.likeProduct(productId, false);
+      await loadSession();
+      scheduleDebouncedRecommendations();
+    } catch (err) {
+      console.error('Error unliking in drawer:', err);
+      // Revert ONLY the affected product
+      if (removedProduct) {
+        setSessionData((prev) =>
+          prev ? { ...prev, liked_products: [...prev.liked_products, removedProduct] } : prev
+        );
+      }
+      setProducts((prev) =>
+        prev.map((p) => (p.id === productId ? { ...p, is_liked: true } : p))
+      );
+      setSelectedProduct((prev) =>
+        prev && prev.id === productId ? { ...prev, is_liked: true } : prev
+      );
+      toast.error(friendlyMessage(err));
+    }
   };
 
   const handleResetSession = async () => {
@@ -260,10 +318,13 @@ export const App: React.FC = () => {
     try {
       const resetData = await api.resetUserSession();
       setSessionData(resetData);
+      toast.success('Session reset successfully');
       await loadProducts();
       await loadRecommendations({ userTriggered: false, refresh: false });
     } catch (err) {
       console.error('Failed to reset session:', err);
+      toast.error(`Failed to reset session: ${friendlyMessage(err)}`);
+      throw err;
     }
   };
 
@@ -272,11 +333,17 @@ export const App: React.FC = () => {
       clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
-    const switched = await api.createOrResumeSession(newId);
-    setSessionId(switched.id);
-    setSessionIdState(switched.id);
-    setSessionData(switched);
-    await Promise.all([loadProducts(), loadRecommendations({ userTriggered: false, refresh: false })]);
+    try {
+      const switched = await api.createOrResumeSession(newId);
+      setSessionId(switched.id);
+      setSessionIdState(switched.id);
+      setSessionData(switched);
+      await Promise.all([loadProducts(), loadRecommendations({ userTriggered: false, refresh: false })]);
+    } catch (err) {
+      console.error('Failed to switch session:', err);
+      toast.error(`Failed to switch session: ${friendlyMessage(err)}`);
+      throw err;
+    }
   };
 
   const handleCreateNewSession = async () => {
@@ -284,16 +351,30 @@ export const App: React.FC = () => {
       clearTimeout(debounceTimerRef.current);
       debounceTimerRef.current = null;
     }
-    const newSess = await api.createOrResumeSession();
-    setSessionId(newSess.id);
-    setSessionIdState(newSess.id);
-    setSessionData(newSess);
-    await Promise.all([loadProducts(), loadRecommendations({ userTriggered: false, refresh: false })]);
+    try {
+      const newSess = await api.createOrResumeSession();
+      setSessionId(newSess.id);
+      setSessionIdState(newSess.id);
+      setSessionData(newSess);
+      toast.success('New session created');
+      await Promise.all([loadProducts(), loadRecommendations({ userTriggered: false, refresh: false })]);
+    } catch (err) {
+      console.error('Failed to create new session:', err);
+      toast.error(`Failed to create session: ${friendlyMessage(err)}`);
+      throw err;
+    }
   };
 
   const handleUpdateDisplayName = async (name: string) => {
-    const updated = await api.createOrResumeSession(sessionId, name);
-    setSessionData(updated);
+    try {
+      const updated = await api.createOrResumeSession(sessionId, name);
+      setSessionData(updated);
+      toast.success('Session name updated');
+    } catch (err) {
+      console.error('Failed to update display name:', err);
+      toast.error(`Failed to rename session: ${friendlyMessage(err)}`);
+      throw err;
+    }
   };
 
   const scrollToRecommendations = () => {
@@ -359,6 +440,8 @@ export const App: React.FC = () => {
         <RecommendationsSection
           recommendations={recommendations}
           isLoading={isRecomLoading}
+          error={recomError}
+          onRetry={handleRefreshRecommendations}
           source={recomSource}
           likedCount={sessionData?.liked_products.length ?? 0}
           metadata={recomMetadata}
@@ -388,6 +471,8 @@ export const App: React.FC = () => {
           totalPages={totalPages}
           onPageChange={setPage}
           isLoading={isCatalogLoading}
+          error={catalogError}
+          onRetry={loadProducts}
           onLikeToggle={handleLikeToggle}
           onRate={handleRate}
           onProductClick={(p) => setSelectedProduct(p)}

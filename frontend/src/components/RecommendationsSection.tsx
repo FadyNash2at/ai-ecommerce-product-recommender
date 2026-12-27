@@ -1,10 +1,12 @@
 import React from 'react';
-import { Sparkles, RefreshCw, Heart, ArrowRight, Eye, Terminal } from 'lucide-react';
+import { Sparkles, RefreshCw, Heart, ArrowRight, Eye, Terminal, AlertCircle, AlertTriangle } from 'lucide-react';
 import type { RecommendationItem, Product, AIMetadata } from '../types';
 
 interface RecommendationsSectionProps {
   recommendations: RecommendationItem[];
   isLoading: boolean;
+  error?: string | null;
+  onRetry?: () => void;
   source: string;
   likedCount: number;
   metadata?: AIMetadata | null;
@@ -19,6 +21,8 @@ interface RecommendationsSectionProps {
 export const RecommendationsSection: React.FC<RecommendationsSectionProps> = ({
   recommendations,
   isLoading,
+  error,
+  onRetry,
   source,
   likedCount,
   metadata,
@@ -30,6 +34,7 @@ export const RecommendationsSection: React.FC<RecommendationsSectionProps> = ({
   onOpenInspector,
 }) => {
   const isAiPowered = source === 'gemini';
+  const handleRetry = onRetry || onRefresh;
 
   return (
     <section id="recommendations-section" className="my-8 scroll-mt-20">
@@ -108,6 +113,23 @@ export const RecommendationsSection: React.FC<RecommendationsSectionProps> = ({
 
         {/* Content Area */}
         <div className="relative z-10">
+          {/* Warning line when error occurs but previous recommendations remain visible */}
+          {error && recommendations.length > 0 && (
+            <div className="mb-4 px-4 py-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-200 flex items-center justify-between text-xs backdrop-blur-md">
+              <div className="flex items-center gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-300 shrink-0" />
+                <span>Failed to update suggestions: {error}</span>
+              </div>
+              <button
+                type="button"
+                onClick={handleRetry}
+                className="underline hover:text-white font-semibold transition-colors ml-2 shrink-0"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
           {/* Loading Skeletons */}
           {isLoading ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -122,6 +144,25 @@ export const RecommendationsSection: React.FC<RecommendationsSectionProps> = ({
                   <div className="h-8 bg-purple-500/10 rounded-xl mt-auto" />
                 </div>
               ))}
+            </div>
+          ) : error && recommendations.length === 0 ? (
+            /* Error Card when no previous recommendations exist */
+            <div className="text-center py-10 px-4 bg-white/5 rounded-2xl border border-red-400/30">
+              <AlertCircle className="w-10 h-10 text-red-400 mx-auto mb-3" />
+              <h3 className="text-lg font-semibold text-white mb-1">
+                Failed to Load Recommendations
+              </h3>
+              <p className="text-sm text-slate-300 max-w-md mx-auto mb-4">
+                {error}
+              </p>
+              <button
+                type="button"
+                onClick={handleRetry}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white font-medium text-xs shadow-lg transition-all"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Try again</span>
+              </button>
             </div>
           ) : recommendations.length > 0 ? (
             /* Recommendations Grid */

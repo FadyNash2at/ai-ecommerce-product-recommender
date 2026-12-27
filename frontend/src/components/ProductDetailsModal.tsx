@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   X,
   Heart,
@@ -6,9 +6,11 @@ import {
   Tag,
   Sliders,
   Users,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import type { Product, AlsoLikedResponse } from '../types';
-import { api } from '../services/api';
+import { api, friendlyMessage } from '../services/api';
 
 interface ProductDetailsModalProps {
   product: Product | null;
@@ -29,6 +31,24 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
   const [isLiking, setIsLiking] = useState(false);
   const [alsoLiked, setAlsoLiked] = useState<AlsoLikedResponse | null>(null);
   const [isAlsoLikedLoading, setIsAlsoLikedLoading] = useState(false);
+  const [alsoLikedError, setAlsoLikedError] = useState<string | null>(null);
+
+  const fetchAlsoLiked = useCallback((productId: number) => {
+    setIsAlsoLikedLoading(true);
+    setAlsoLikedError(null);
+    api
+      .getAlsoLiked(productId, 4)
+      .then((res) => {
+        setAlsoLiked(res);
+      })
+      .catch((err) => {
+        console.error('Failed to load also-liked products:', err);
+        setAlsoLikedError(friendlyMessage(err));
+      })
+      .finally(() => {
+        setIsAlsoLikedLoading(false);
+      });
+  }, []);
 
   // Close on Escape key
   useEffect(() => {
@@ -51,32 +71,12 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
   useEffect(() => {
     if (!product) {
       setAlsoLiked(null);
+      setAlsoLikedError(null);
       return;
     }
 
-    let isMounted = true;
-    setIsAlsoLikedLoading(true);
-
-    api
-      .getAlsoLiked(product.id, 4)
-      .then((res) => {
-        if (isMounted) {
-          setAlsoLiked(res);
-        }
-      })
-      .catch((err) => {
-        console.error('Failed to load also-liked products:', err);
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsAlsoLikedLoading(false);
-        }
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [product?.id]);
+    fetchAlsoLiked(product.id);
+  }, [product, fetchAlsoLiked]);
 
   if (!product) return null;
 
@@ -370,6 +370,21 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
                     <div className="h-3 bg-slate-100 rounded w-1/2" />
                   </div>
                 ))}
+              </div>
+            ) : alsoLikedError ? (
+              <div className="flex items-center justify-between p-3.5 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-800">
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                  <span>Failed to load related products: {alsoLikedError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => product && fetchAlsoLiked(product.id)}
+                  className="flex items-center gap-1 font-semibold text-red-700 hover:text-red-900 underline ml-2 shrink-0"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  Try again
+                </button>
               </div>
             ) : alsoLiked && alsoLiked.items.length > 0 ? (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

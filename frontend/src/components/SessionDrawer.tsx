@@ -15,9 +15,12 @@ import {
   Edit2,
   Clock,
   ArrowRight,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import type { SessionData, Product, SessionHistoryResponse, ClientSessionItem } from '../types';
-import { api } from '../services/api';
+import { api, friendlyMessage } from '../services/api';
+import { useToast } from './Toast';
 
 interface SessionDrawerProps {
   isOpen: boolean;
@@ -56,10 +59,14 @@ export const SessionDrawer: React.FC<SessionDrawerProps> = ({
   const [historyData, setHistoryData] = useState<SessionHistoryResponse | null>(null);
   const [historyPage, setHistoryPage] = useState(1);
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
 
   // Sessions list tab state
   const [clientSessions, setClientSessions] = useState<ClientSessionItem[]>([]);
   const [isSessionsLoading, setIsSessionsLoading] = useState(false);
+  const [sessionsError, setSessionsError] = useState<string | null>(null);
+
+  const { toast } = useToast();
 
   // Sync display name input with active session data
   useEffect(() => {
@@ -72,29 +79,37 @@ export const SessionDrawer: React.FC<SessionDrawerProps> = ({
   const loadHistory = useCallback(async (page = 1) => {
     if (!sessionData?.id) return;
     setIsHistoryLoading(true);
+    setHistoryError(null);
     try {
       const res = await api.getSessionHistory(page, 5);
       setHistoryData(res);
       setHistoryPage(page);
     } catch (err) {
       console.error('Failed to load session history:', err);
+      const msg = friendlyMessage(err);
+      setHistoryError(msg);
+      toast.error(`Failed to load history: ${msg}`);
     } finally {
       setIsHistoryLoading(false);
     }
-  }, [sessionData?.id]);
+  }, [sessionData?.id, toast]);
 
   // Load client sessions when sessions tab is active
   const loadClientSessions = useCallback(async () => {
     setIsSessionsLoading(true);
+    setSessionsError(null);
     try {
       const sessions = await api.listMySessions();
       setClientSessions(sessions);
     } catch (err) {
       console.error('Failed to load client sessions:', err);
+      const msg = friendlyMessage(err);
+      setSessionsError(msg);
+      toast.error(`Failed to load sessions: ${msg}`);
     } finally {
       setIsSessionsLoading(false);
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -509,7 +524,21 @@ export const SessionDrawer: React.FC<SessionDrawerProps> = ({
                 </span>
               </div>
 
-              {isHistoryLoading ? (
+              {historyError ? (
+                <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl flex items-center justify-between text-xs text-red-800">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                    <span>{historyError}</span>
+                  </div>
+                  <button
+                    onClick={() => loadHistory(historyPage)}
+                    className="flex items-center gap-1 font-semibold text-red-700 hover:text-red-900 underline ml-2 shrink-0"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Try again
+                  </button>
+                </div>
+              ) : isHistoryLoading ? (
                 <div className="space-y-3">
                   {[1, 2, 3].map((i) => (
                     <div key={i} className="p-3 bg-slate-50 border border-slate-200 rounded-2xl animate-pulse space-y-2">
@@ -630,7 +659,21 @@ export const SessionDrawer: React.FC<SessionDrawerProps> = ({
                 </div>
               )}
 
-              {isSessionsLoading ? (
+              {sessionsError ? (
+                <div className="p-3.5 bg-red-50 border border-red-200 rounded-2xl flex items-center justify-between text-xs text-red-800">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-red-500 shrink-0" />
+                    <span>{sessionsError}</span>
+                  </div>
+                  <button
+                    onClick={loadClientSessions}
+                    className="flex items-center gap-1 font-semibold text-red-700 hover:text-red-900 underline ml-2 shrink-0"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    Try again
+                  </button>
+                </div>
+              ) : isSessionsLoading ? (
                 <div className="space-y-3">
                   {[1, 2, 3].map((i) => (
                     <div key={i} className="p-3 bg-slate-50 border border-slate-200 rounded-2xl animate-pulse space-y-2">

@@ -1077,6 +1077,68 @@ async def test_debug_ai_and_fallback_never_cached_and_no_fake_confidence(monkeyp
             assert item["confidence"] is None
 
 
+@pytest.mark.asyncio
+async def test_unhandled_exception_returns_500_sanitized(monkeypatch):
+    """
+    Verify that an unexpected runtime error inside a route returns a clean
+    500 Internal server error JSON response and does not leak stack traces or internal secrets.
+    """
+    secret_error_message = "FATAL: Connection to postgresql://admin:SuperSecretPass123@db:5432 failed"
+
+    # Monkeypatch a function inside the interactions route to raise an unexpected runtime error
+    def _exploding_normalize(session_id: str):
+        raise RuntimeError(secret_error_message)
+
+    monkeypatch.setattr("app.api.interactions.normalize_session_id", _exploding_normalize)
+
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        resp = await client.get(f"/api/interactions/{uuid.uuid4()}")
+        assert resp.status_code == 500
+        data = resp.json()
+        assert data == {"detail": "Internal server error"}
+        # Ensure no internal error strings, SQL, or secrets leak into the client response
+        assert "SuperSecretPass123" not in resp.text
+        assert "postgresql://" not in resp.text
+        assert "Traceback" not in resp.text
+
+
+@pytest.mark.asyncio
+async def test_list_session_interactions_eager_loads_products():
+    """
+    Verify that GET /api/interactions/{session_id} returns populated products for all interactions.
+    """
+    session_id = str(uuid.uuid4())
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # Create interactions on products 1, 2, and 3
+        await client.post(
+            "/api/products/like",
+            json={"session_id": session_id, "product_id": 1, "is_liked": True},
+        )
+        await client.post(
+            "/api/products/rate",
+            json={"session_id": session_id, "product_id": 2, "score": 4},
+        )
+        await client.post(
+            "/api/products/like",
+            json={"session_id": session_id, "product_id": 3, "is_liked": True},
+        )
+
+        resp = await client.get(f"/api/interactions/{session_id}")
+        assert resp.status_code == 200
+        interactions = resp.json()
+        assert len(interactions) == 3
+
+        for inter in interactions:
+            assert inter["product"] is not None
+            assert inter["product"]["id"] == inter["product_id"]
+            assert len(inter["product"]["title"]) > 0
+            assert inter["product"]["price"] > 0
+            assert len(inter["product"]["category"]) > 0
+
+
+
 
 
 

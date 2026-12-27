@@ -1,6 +1,7 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, func
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import normalize_session_id, get_optional_client_id
@@ -182,18 +183,9 @@ async def list_session_interactions(
     session_id = normalize_session_id(session_id)
     stmt = (
         select(Interaction)
+        .options(selectinload(Interaction.product))
         .where(Interaction.session_id == session_id)
         .order_by(Interaction.updated_at.desc())
     )
     result = await db.execute(stmt)
-    interactions = result.scalars().all()
-
-    # Eager load products for these interactions
-    out = []
-    for inter in interactions:
-        prod_stmt = select(Product).where(Product.id == inter.product_id)
-        prod_res = await db.execute(prod_stmt)
-        inter.product = prod_res.scalar_one_or_none()
-        out.append(inter)
-
-    return out
+    return result.scalars().all()
