@@ -26,10 +26,11 @@ export interface RecommendationItem {
   tags: string[];
   specs?: Record<string, string>;
   reason: string;
-  confidence?: number;
+  confidence?: number | null;
   also_liked_by?: number;
   because_you_liked?: number[];
   candidate_source?: string;
+  ranked_by?: 'gemini' | 'heuristic';
 }
 
 export interface AlsoLikedProduct extends Product {
@@ -63,12 +64,13 @@ export interface AIMetadata {
 }
 
 export interface RecommendationResponse {
-  session_id: string;
+  session_id?: string | null;
   recommendations: RecommendationItem[];
   based_on_product_ids: number[];
   source: string;
   status: string;
   ai_metadata?: AIMetadata;
+  cached?: boolean;
 }
 
 export interface RecommendationLogItem {

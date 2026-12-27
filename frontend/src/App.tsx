@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Navbar } from './components/Navbar';
 import { RecommendationsSection } from './components/RecommendationsSection';
 import { ProductGrid } from './components/ProductGrid';
@@ -42,6 +42,12 @@ export const App: React.FC = () => {
   const [recomMetadata, setRecomMetadata] = useState<AIMetadata | null>(null);
   const [recomSource, setRecomSource] = useState<string>('fallback_popularity');
   const [isRecomLoading, setIsRecomLoading] = useState<boolean>(true);
+  const [isRecomCached, setIsRecomCached] = useState<boolean>(false);
+
+  // Debounce and single-flight tracking refs
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const reqIdRef = useRef<number>(0);
+  const hasBootstrappedRef = useRef<boolean>(false);
 
   // Debounce search input
   useEffect(() => {
@@ -71,28 +77,69 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  // Load recommendations
-  const loadRecommendations = useCallback(async (isUserTriggered = false) => {
-    setIsRecomLoading(true);
-    try {
-      const res = await api.getRecommendations(4);
-      setRecommendations(res.recommendations);
-      setRecomSource(res.source);
-      if (res.ai_metadata) {
-        setRecomMetadata(res.ai_metadata);
-        if (isUserTriggered) {
-          setAiReactionToast({
-            message: `AI generated ${res.recommendations.length} tailored recommendations`,
-            latency_ms: res.ai_metadata.latency_ms,
-            count: res.recommendations.length,
-          });
+  // Load recommendations with request sequencing to ignore stale responses
+  const loadRecommendations = useCallback(
+    async ({ userTriggered = false, refresh = false }: { userTriggered?: boolean; refresh?: boolean } = {}) => {
+      const thisReqId = ++reqIdRef.current;
+      setIsRecomLoading(true);
+      setIsRecomCached(false);
+      try {
+        const res = await api.getRecommendations(4, refresh);
+        if (thisReqId !== reqIdRef.current) {
+          return; // Ignore stale response
+        }
+        setRecommendations(res.recommendations);
+        setRecomSource(res.source);
+        setIsRecomCached(res.cached ?? false);
+        if (res.ai_metadata) {
+          setRecomMetadata(res.ai_metadata);
+          if (userTriggered && !res.cached) {
+            setAiReactionToast({
+              message: `AI generated ${res.recommendations.length} tailored recommendations`,
+              latency_ms: res.ai_metadata.latency_ms,
+              count: res.recommendations.length,
+            });
+          }
+        }
+      } catch (err) {
+        if (thisReqId === reqIdRef.current) {
+          console.error('Failed to load recommendations:', err);
+        }
+      } finally {
+        if (thisReqId === reqIdRef.current) {
+          setIsRecomLoading(false);
         }
       }
-    } catch (err) {
-      console.error('Failed to load recommendations:', err);
-    } finally {
-      setIsRecomLoading(false);
+    },
+    []
+  );
+
+  // Dedicated refresh handler that cancels any pending debounce timer before requesting fresh recommendations
+  const handleRefreshRecommendations = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
     }
+    void loadRecommendations({ userTriggered: true, refresh: true });
+  }, [loadRecommendations]);
+
+  // Schedule debounced recommendations update (1500ms)
+  const scheduleDebouncedRecommendations = useCallback(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      loadRecommendations({ userTriggered: true, refresh: false });
+    }, 1500);
+  }, [loadRecommendations]);
+
+  // Clear debounce timer on unmount
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
   }, []);
 
   // Auto-hide AI reaction toast
@@ -146,10 +193,15 @@ export const App: React.FC = () => {
           console.error('Fatal session bootstrap error:', fallbackErr);
         }
       }
-      await Promise.all([loadProducts(), loadRecommendations(false)]);
+      await Promise.all([loadProducts(), loadRecommendations({ userTriggered: false, refresh: false })]);
     };
 
-    bootstrap();
+    if (!hasBootstrappedRef.current) {
+      hasBootstrappedRef.current = true;
+      bootstrap();
+    } else {
+      loadProducts();
+    }
   }, [loadProducts, loadRecommendations]);
 
   // Handlers
@@ -164,9 +216,10 @@ export const App: React.FC = () => {
 
     try {
       await api.likeProduct(productId, newLikedState);
-      // Refresh session history & AI recommendations in background
+      // Refresh session history immediately
       await loadSession();
-      await loadRecommendations(true);
+      // Debounce recommendations update
+      scheduleDebouncedRecommendations();
     } catch (err) {
       console.error('Error toggling like:', err);
       // Revert if error
@@ -185,8 +238,10 @@ export const App: React.FC = () => {
 
     try {
       await api.rateProduct(productId, rating);
+      // Refresh session history immediately
       await loadSession();
-      await loadRecommendations(true);
+      // Debounce recommendations update
+      scheduleDebouncedRecommendations();
     } catch (err) {
       console.error('Error rating product:', err);
       await loadProducts();
@@ -198,30 +253,42 @@ export const App: React.FC = () => {
   };
 
   const handleResetSession = async () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     try {
       const resetData = await api.resetUserSession();
       setSessionData(resetData);
       await loadProducts();
-      await loadRecommendations();
+      await loadRecommendations({ userTriggered: false, refresh: false });
     } catch (err) {
       console.error('Failed to reset session:', err);
     }
   };
 
   const handleSwitchSession = async (newId: string) => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     const switched = await api.createOrResumeSession(newId);
     setSessionId(switched.id);
     setSessionIdState(switched.id);
     setSessionData(switched);
-    await Promise.all([loadProducts(), loadRecommendations()]);
+    await Promise.all([loadProducts(), loadRecommendations({ userTriggered: false, refresh: false })]);
   };
 
   const handleCreateNewSession = async () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
     const newSess = await api.createOrResumeSession();
     setSessionId(newSess.id);
     setSessionIdState(newSess.id);
     setSessionData(newSess);
-    await Promise.all([loadProducts(), loadRecommendations()]);
+    await Promise.all([loadProducts(), loadRecommendations({ userTriggered: false, refresh: false })]);
   };
 
   const handleUpdateDisplayName = async (name: string) => {
@@ -295,7 +362,8 @@ export const App: React.FC = () => {
           source={recomSource}
           likedCount={sessionData?.liked_products.length ?? 0}
           metadata={recomMetadata}
-          onRefresh={() => loadRecommendations(true)}
+          isCached={isRecomCached}
+          onRefresh={handleRefreshRecommendations}
           onLikeProduct={(id) => handleLikeToggle(id, true)}
           onScrollToCatalog={scrollToCatalog}
           onProductClick={(p) => setSelectedProduct(p)}

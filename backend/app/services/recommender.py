@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 import logging
 import time
@@ -16,11 +17,54 @@ from app.config import settings
 from app.models import Product, Interaction, Session, RecommendationLog
 from app.schemas import RecommendationItem, RecommendationResponse, AIMetadata
 from app.services.collaborative import co_liked_products
+from app.services.cache import recommendation_cache, recommendation_single_flight
 
 logger = logging.getLogger("recommender")
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+# Module-level 429 rate-limit cooldown timestamp (time.monotonic)
+_cooldown_until: float = 0.0
+
+
+def set_cooldown(seconds: Optional[int] = None) -> None:
+    global _cooldown_until
+    cooldown_secs = seconds if seconds is not None else settings.GEMINI_COOLDOWN_SECONDS
+    _cooldown_until = time.monotonic() + cooldown_secs
+
+
+def is_in_cooldown() -> bool:
+    return time.monotonic() < _cooldown_until
+
+
+def reset_cooldown() -> None:
+    global _cooldown_until
+    _cooldown_until = 0.0
+
+
+def _is_rate_limited_error(exc: Any) -> bool:
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code == 429:
+        return True
+    msg = str(exc)
+    if "429" in msg or "RESOURCE_EXHAUSTED" in msg:
+        return True
+    return False
+
+
+def make_cache_key(
+    model: str,
+    limit: int,
+    positive_ids: List[int],
+    negative_ids: List[int],
+    session_id: Optional[str],
+) -> str:
+    pos_str = ",".join(str(i) for i in sorted(positive_ids))
+    neg_str = ",".join(str(i) for i in sorted(negative_ids))
+    sess_str = session_id if session_id else "stateless"
+    raw = f"{model}|{limit}|{pos_str}|{neg_str}|{sess_str}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 @dataclass
@@ -86,8 +130,11 @@ class GeminiRecommenderService:
         limit: int = 4,
         session_id: Optional[str] = None,
         product_ids: Optional[List[int]] = None,
+        refresh: bool = False,
         **kwargs,
     ) -> RecommendationResponse:
+        refresh = refresh or kwargs.get("refresh", False)
+
         # Support legacy positional call (session_id, limit, db)
         if isinstance(db, str):
             legacy_session_id = db
@@ -197,21 +244,26 @@ class GeminiRecommenderService:
 
             if not candidates:
                 latency_ms = int((time.perf_counter() - start_time) * 1000)
+                empty_metadata = AIMetadata(
+                    model="Catalog Exhausted",
+                    source="empty_catalog",
+                    status="no_candidates",
+                    latency_ms=latency_ms,
+                    generated_at=datetime.now(timezone.utc).isoformat(),
+                    user_profile=user_profile_summary,
+                    candidate_count=0,
+                    summary="All catalog products have already been liked or excluded in this session.",
+                )
+                if not settings.DEBUG_AI:
+                    empty_metadata.prompt_used = None
+                    empty_metadata.raw_response = None
                 return RecommendationResponse(
                     session_id=session_id,
                     recommendations=[],
                     based_on_product_ids=liked_ids,
                     source="empty_catalog",
-                    ai_metadata=AIMetadata(
-                        model="Catalog Exhausted",
-                        source="empty_catalog",
-                        status="no_candidates",
-                        latency_ms=latency_ms,
-                        generated_at=datetime.now(timezone.utc).isoformat(),
-                        user_profile=user_profile_summary,
-                        candidate_count=0,
-                        summary="All catalog products have already been liked or excluded in this session.",
-                    ),
+                    ai_metadata=empty_metadata,
+                    cached=False,
                 )
 
             latency_ms = int((time.perf_counter() - start_time) * 1000)
@@ -238,6 +290,10 @@ class GeminiRecommenderService:
                 ),
                 summary="Cold-start state: No products have positive signals yet. Displaying top-rated trending items across the catalog.",
             )
+            if not settings.DEBUG_AI:
+                metadata.prompt_used = None
+                metadata.raw_response = None
+
             cls._log_ai_event(session_id, "FALLBACK_POPULARITY", metadata.model, latency_ms, [], fallback_items)
             await cls._record_log(
                 db=db,
@@ -255,86 +311,106 @@ class GeminiRecommenderService:
                 based_on_product_ids=[],
                 source="fallback_popularity",
                 ai_metadata=metadata,
+                cached=False,
             )
 
-        # 3. Candidate Generation for engaged users: Collaborative + Content
-        # 3.1 Collaborative candidates via co-likes
-        co_results = await co_liked_products(
-            db=db,
-            seed_product_ids=liked_ids,
-            exclude_session_id=session_id,
-            exclude_product_ids=set(exclude_ids),
-            limit=15,
-        )
+        # Cache check for engaged users:
+        cache_key = make_cache_key(settings.GEMINI_MODEL, limit, liked_ids, disliked_ids, session_id)
+        if not refresh:
+            cached_resp = recommendation_cache.get(cache_key)
+            if cached_resp is not None:
+                hit_resp = cached_resp.model_copy(deep=True)
+                hit_resp.cached = True
+                if hit_resp.ai_metadata:
+                    hit_resp.ai_metadata.latency_ms = int((time.perf_counter() - start_time) * 1000)
+                cls._log_ai_event(session_id, "GEMINI (CACHE_HIT)", hit_resp.ai_metadata.model, hit_resp.ai_metadata.latency_ms, user_profile_summary, hit_resp.recommendations)
+                return hit_resp
 
-        co_candidates: List[CandidateItem] = []
-        co_pids = [item["product_id"] for item in co_results]
-        if co_pids:
-            p_stmt = select(Product).where(Product.id.in_(co_pids))
-            p_res = await db.execute(p_stmt)
-            p_map = {p.id: p for p in p_res.scalars().all()}
-            for item in co_results:
-                pid = item["product_id"]
-                if pid in p_map:
-                    co_candidates.append(
+        async with recommendation_single_flight.acquire(cache_key):
+            # Double-check cache after acquiring single-flight lock
+            if not refresh:
+                cached_resp = recommendation_cache.get(cache_key)
+                if cached_resp is not None:
+                    hit_resp = cached_resp.model_copy(deep=True)
+                    hit_resp.cached = True
+                    if hit_resp.ai_metadata:
+                        hit_resp.ai_metadata.latency_ms = int((time.perf_counter() - start_time) * 1000)
+                    cls._log_ai_event(session_id, "GEMINI (CACHE_HIT)", hit_resp.ai_metadata.model, hit_resp.ai_metadata.latency_ms, user_profile_summary, hit_resp.recommendations)
+                    return hit_resp
+
+            # 3. Candidate Generation for engaged users: Collaborative + Content
+            # 3.1 Collaborative candidates via co-likes
+            co_results = await co_liked_products(
+                db=db,
+                seed_product_ids=liked_ids,
+                exclude_session_id=session_id,
+                exclude_product_ids=set(exclude_ids),
+                limit=15,
+            )
+
+            co_candidates: List[CandidateItem] = []
+            co_pids = [item["product_id"] for item in co_results]
+            if co_pids:
+                p_stmt = select(Product).where(Product.id.in_(co_pids))
+                p_res = await db.execute(p_stmt)
+                p_map = {p.id: p for p in p_res.scalars().all()}
+                for item in co_results:
+                    pid = item["product_id"]
+                    if pid in p_map:
+                        co_candidates.append(
+                            CandidateItem(
+                                product=p_map[pid],
+                                also_liked_by=item["also_liked_by"],
+                                because_you_liked=item["because_you_liked"],
+                                candidate_source="collaborative",
+                            )
+                        )
+
+            # 3.2 Content-based candidates to fill up to 20
+            needed = 20 - len(co_candidates)
+            chosen_ids = set(exclude_ids) | {c.product.id for c in co_candidates}
+            content_candidates: List[CandidateItem] = []
+
+            if needed > 0:
+                content_stmt = select(Product)
+                if chosen_ids:
+                    content_stmt = content_stmt.where(Product.id.not_in(chosen_ids))
+                content_res = await db.execute(content_stmt)
+                all_content_pool = content_res.scalars().all()
+
+                liked_categories = {p.category for p in liked_products}
+                liked_tags = set()
+                for p in liked_products:
+                    if p.tags:
+                        liked_tags.update(t.lower() for t in p.tags)
+
+                scored_pool = []
+                for p in all_content_pool:
+                    score = 0.0
+                    if p.category in liked_categories:
+                        score += 3.0
+                    p_tags = set(t.lower() for t in (p.tags or []))
+                    score += len(liked_tags.intersection(p_tags)) * 1.5
+                    score += (p.rating or 4.0) * 0.2
+                    scored_pool.append((score, p))
+
+                scored_pool.sort(key=lambda x: (x[0], x[1].rating_count or 0), reverse=True)
+                for _, p in scored_pool[:needed]:
+                    content_candidates.append(
                         CandidateItem(
-                            product=p_map[pid],
-                            also_liked_by=item["also_liked_by"],
-                            because_you_liked=item["because_you_liked"],
-                            candidate_source="collaborative",
+                            product=p,
+                            also_liked_by=0,
+                            because_you_liked=[],
+                            candidate_source="content",
                         )
                     )
 
-        # 3.2 Content-based candidates to fill up to 20
-        needed = 20 - len(co_candidates)
-        chosen_ids = set(exclude_ids) | {c.product.id for c in co_candidates}
-        content_candidates: List[CandidateItem] = []
+            candidates: List[CandidateItem] = co_candidates + content_candidates
 
-        if needed > 0:
-            content_stmt = select(Product)
-            if chosen_ids:
-                content_stmt = content_stmt.where(Product.id.not_in(chosen_ids))
-            content_res = await db.execute(content_stmt)
-            all_content_pool = content_res.scalars().all()
-
-            liked_categories = {p.category for p in liked_products}
-            liked_tags = set()
-            for p in liked_products:
-                if p.tags:
-                    liked_tags.update(t.lower() for t in p.tags)
-
-            scored_pool = []
-            for p in all_content_pool:
-                score = 0.0
-                if p.category in liked_categories:
-                    score += 3.0
-                p_tags = set(t.lower() for t in (p.tags or []))
-                score += len(liked_tags.intersection(p_tags)) * 1.5
-                score += (p.rating or 4.0) * 0.2
-                scored_pool.append((score, p))
-
-            scored_pool.sort(key=lambda x: (x[0], x[1].rating_count or 0), reverse=True)
-            for _, p in scored_pool[:needed]:
-                content_candidates.append(
-                    CandidateItem(
-                        product=p,
-                        also_liked_by=0,
-                        because_you_liked=[],
-                        candidate_source="content",
-                    )
-                )
-
-        candidates: List[CandidateItem] = co_candidates + content_candidates
-
-        # Handle edge case: no candidates left
-        if not candidates:
-            latency_ms = int((time.perf_counter() - start_time) * 1000)
-            return RecommendationResponse(
-                session_id=session_id,
-                recommendations=[],
-                based_on_product_ids=liked_ids,
-                source="empty_catalog",
-                ai_metadata=AIMetadata(
+            # Handle edge case: no candidates left
+            if not candidates:
+                latency_ms = int((time.perf_counter() - start_time) * 1000)
+                exhausted_metadata = AIMetadata(
                     model="Catalog Exhausted",
                     source="empty_catalog",
                     status="no_candidates",
@@ -343,155 +419,266 @@ class GeminiRecommenderService:
                     user_profile=user_profile_summary,
                     candidate_count=0,
                     summary="All catalog products have already been liked or excluded in this session.",
-                ),
-            )
+                )
+                if not settings.DEBUG_AI:
+                    exhausted_metadata.prompt_used = None
+                    exhausted_metadata.raw_response = None
+                return RecommendationResponse(
+                    session_id=session_id,
+                    recommendations=[],
+                    based_on_product_ids=liked_ids,
+                    source="empty_catalog",
+                    ai_metadata=exhausted_metadata,
+                    cached=False,
+                )
 
-        collab_count = len(co_candidates)
-        content_count = len(content_candidates)
-        cand_breakdown = f"{collab_count} collaborative + {content_count} content candidates analyzed"
+            collab_count = len(co_candidates)
+            content_count = len(content_candidates)
+            cand_breakdown = f"{collab_count} collaborative + {content_count} content candidates analyzed"
 
-        # 4. Check if Gemini API Key is configured
-        api_key = settings.GEMINI_API_KEY.strip() if settings.GEMINI_API_KEY else None
-        if not api_key:
+            # 4. Check if Gemini API Key is configured
+            api_key = settings.GEMINI_API_KEY.strip() if settings.GEMINI_API_KEY else None
+            if not api_key:
+                latency_ms = int((time.perf_counter() - start_time) * 1000)
+                heuristic_items = cls._build_heuristic_recommendations(
+                    liked_products, candidates, limit, disliked_products=disliked_products
+                )
+                liked_categories = sorted(list({p.category for p in liked_products}))
+                metadata = AIMetadata(
+                    model="Content-Based Heuristic Engine",
+                    source="fallback_heuristic",
+                    status="success",
+                    latency_ms=latency_ms,
+                    generated_at=datetime.now(timezone.utc).isoformat(),
+                    user_profile=user_profile_summary,
+                    candidate_count=len(candidates),
+                    prompt_used=(
+                        "Collaborative + Content Similarity Matcher (Heuristic fallback):\n"
+                        f"1. Target Categories: {', '.join(liked_categories)}\n"
+                        "2. Scoring Formula: Co-like Boost (+1.5 * min(also_liked_by, 4)) + Category Match (+3.0) + Tag Overlap (+1.5/tag)\n"
+                        f"3. Ingested Liked IDs: {liked_ids}\n"
+                        f"4. Candidate Breakdown: {cand_breakdown}"
+                    ),
+                    raw_response=json.dumps(
+                        {
+                            "engine": "heuristic_similarity",
+                            "status": "success",
+                            "note": "GEMINI_API_KEY is empty. Using deterministic collaborative & content-based recommender.",
+                            "analyzed_categories": liked_categories,
+                            "candidates_breakdown": cand_breakdown,
+                            "recommendations": [
+                                {
+                                    "id": r.id,
+                                    "title": r.title,
+                                    "reason": r.reason,
+                                    "also_liked_by": r.also_liked_by,
+                                    "candidate_source": r.candidate_source,
+                                }
+                                for r in heuristic_items
+                            ],
+                        },
+                        indent=2,
+                    ),
+                    summary=f"Heuristic engine analyzed {len(liked_products)} positive item(s) ({cand_breakdown}). Matched categories ({', '.join(liked_categories)}) and co-like history across {len(candidates)} candidates.",
+                )
+                if not settings.DEBUG_AI:
+                    metadata.prompt_used = None
+                    metadata.raw_response = None
+
+                cls._log_ai_event(session_id, "FALLBACK_HEURISTIC", metadata.model, latency_ms, user_profile_summary, heuristic_items)
+                await cls._record_log(
+                    db=db,
+                    session_id=session_id,
+                    input_product_ids=liked_ids,
+                    negative_product_ids=disliked_ids,
+                    recommendations=heuristic_items,
+                    source="fallback_heuristic",
+                    model=metadata.model,
+                    latency_ms=latency_ms,
+                )
+                return RecommendationResponse(
+                    session_id=session_id,
+                    recommendations=heuristic_items,
+                    based_on_product_ids=liked_ids,
+                    source="fallback_heuristic",
+                    ai_metadata=metadata,
+                    cached=False,
+                )
+
+            # Check 429 rate limit cooldown
+            if is_in_cooldown():
+                latency_ms = int((time.perf_counter() - start_time) * 1000)
+                heuristic_items = cls._build_heuristic_recommendations(
+                    liked_products, candidates, limit, disliked_products=disliked_products
+                )
+                metadata = AIMetadata(
+                    model="Content-Based Heuristic (Rate Limit Cooldown)",
+                    source="fallback_heuristic",
+                    status="fallback_rate_limited",
+                    latency_ms=latency_ms,
+                    generated_at=datetime.now(timezone.utc).isoformat(),
+                    user_profile=user_profile_summary,
+                    candidate_count=len(candidates),
+                    prompt_used="Gemini API in cooldown due to HTTP 429 rate limit.",
+                    raw_response=json.dumps({"status": "cooldown", "reason": "429_rate_limited"}, indent=2),
+                    summary=f"AI quota cooldown active ({settings.GEMINI_COOLDOWN_SECONDS}s). Displaying high-relevance heuristic recommendations ({cand_breakdown}).",
+                )
+                if not settings.DEBUG_AI:
+                    metadata.prompt_used = None
+                    metadata.raw_response = None
+
+                cls._log_ai_event(session_id, "FALLBACK_RATE_LIMITED", metadata.model, latency_ms, user_profile_summary, heuristic_items)
+                await cls._record_log(
+                    db=db,
+                    session_id=session_id,
+                    input_product_ids=liked_ids,
+                    negative_product_ids=disliked_ids,
+                    recommendations=heuristic_items,
+                    source="fallback_heuristic",
+                    model=metadata.model,
+                    latency_ms=latency_ms,
+                )
+                return RecommendationResponse(
+                    session_id=session_id,
+                    recommendations=heuristic_items,
+                    based_on_product_ids=liked_ids,
+                    source="fallback_heuristic",
+                    ai_metadata=metadata,
+                    cached=False,
+                )
+
+            # 5. Call Google Gemini API
+            try:
+                ai_recommendations, raw_text, prompt_used, error_msg = await cls._call_gemini_api(
+                    api_key=api_key,
+                    model_name=settings.GEMINI_MODEL,
+                    liked_rows=liked_rows,
+                    candidates=candidates,
+                    limit=limit,
+                    disliked_rows=disliked_rows,
+                )
+            except Exception as exc:
+                if _is_rate_limited_error(exc):
+                    set_cooldown(settings.GEMINI_COOLDOWN_SECONDS)
+                    logger.warning(
+                        f"Gemini API rate limit reached (429/RESOURCE_EXHAUSTED). Entering cooldown for {settings.GEMINI_COOLDOWN_SECONDS}s."
+                    )
+                ai_recommendations = None
+                raw_text = None
+                prompt_used = None
+                error_msg = str(exc)
+
             latency_ms = int((time.perf_counter() - start_time) * 1000)
+
+            if ai_recommendations:
+                # Top up if Gemini returned fewer items than requested limit
+                top_up_items = []
+                if len(ai_recommendations) < limit:
+                    heuristic_all = cls._build_heuristic_recommendations(
+                        liked_products, candidates, limit, disliked_products=disliked_products
+                    )
+                    gemini_ids = {r.id for r in ai_recommendations}
+                    needed = limit - len(ai_recommendations)
+                    for h_item in heuristic_all:
+                        if h_item.id not in gemini_ids:
+                            h_item.ranked_by = "heuristic"
+                            top_up_items.append(h_item)
+                            if len(top_up_items) == needed:
+                                break
+                    ai_recommendations = ai_recommendations + top_up_items
+
+                if top_up_items:
+                    summary_str = f"{len(ai_recommendations) - len(top_up_items)} ranked by Gemini, {len(top_up_items)} filled by heuristic. {cand_breakdown}."
+                else:
+                    summary_str = f"Gemini analyzed {len(liked_products)} liked product(s) against candidates ({cand_breakdown}) and generated personalized collaborative reasoning."
+
+                metadata = AIMetadata(
+                    model=f"Google Gemini Studio ({settings.GEMINI_MODEL})",
+                    source="gemini",
+                    status="success",
+                    latency_ms=latency_ms,
+                    generated_at=datetime.now(timezone.utc).isoformat(),
+                    user_profile=user_profile_summary,
+                    candidate_count=min(len(candidates), 20),
+                    prompt_used=prompt_used,
+                    raw_response=raw_text,
+                    summary=summary_str,
+                )
+                if not settings.DEBUG_AI:
+                    metadata.prompt_used = None
+                    metadata.raw_response = None
+
+                final_resp = RecommendationResponse(
+                    session_id=session_id,
+                    recommendations=ai_recommendations,
+                    based_on_product_ids=liked_ids,
+                    source="gemini",
+                    ai_metadata=metadata,
+                    cached=False,
+                )
+                recommendation_cache.set(cache_key, final_resp)
+
+                cls._log_ai_event(session_id, "GEMINI", metadata.model, latency_ms, user_profile_summary, ai_recommendations)
+                await cls._record_log(
+                    db=db,
+                    session_id=session_id,
+                    input_product_ids=liked_ids,
+                    negative_product_ids=disliked_ids,
+                    recommendations=ai_recommendations,
+                    source="gemini",
+                    model=metadata.model,
+                    latency_ms=latency_ms,
+                )
+                return final_resp
+
+            # 6. Fallback if AI call failed completely
+            is_rate_limited = is_in_cooldown() or (error_msg and ("429" in error_msg or "RESOURCE_EXHAUSTED" in error_msg))
+            if is_rate_limited and not is_in_cooldown():
+                set_cooldown(settings.GEMINI_COOLDOWN_SECONDS)
+                logger.warning(
+                    f"Gemini API rate limit reached (429/RESOURCE_EXHAUSTED). Entering cooldown for {settings.GEMINI_COOLDOWN_SECONDS}s."
+                )
+
+            fallback_status = "fallback_rate_limited" if is_rate_limited else "fallback_due_to_api_error"
+
             heuristic_items = cls._build_heuristic_recommendations(
                 liked_products, candidates, limit, disliked_products=disliked_products
             )
-            liked_categories = sorted(list({p.category for p in liked_products}))
             metadata = AIMetadata(
-                model="Content-Based Heuristic Engine",
+                model="Content-Based Heuristic (Gemini Fallback)",
                 source="fallback_heuristic",
-                status="success",
+                status=fallback_status,
                 latency_ms=latency_ms,
                 generated_at=datetime.now(timezone.utc).isoformat(),
                 user_profile=user_profile_summary,
                 candidate_count=len(candidates),
-                prompt_used=(
-                    "Collaborative + Content Similarity Matcher (Heuristic fallback):\n"
-                    f"1. Target Categories: {', '.join(liked_categories)}\n"
-                    "2. Scoring Formula: Co-like Boost (+1.5 * min(also_liked_by, 4)) + Category Match (+3.0) + Tag Overlap (+1.5/tag)\n"
-                    f"3. Ingested Liked IDs: {liked_ids}\n"
-                    f"4. Candidate Breakdown: {cand_breakdown}"
-                ),
-                raw_response=json.dumps(
-                    {
-                        "engine": "heuristic_similarity",
-                        "status": "success",
-                        "note": "GEMINI_API_KEY is empty. Using deterministic collaborative & content-based recommender.",
-                        "analyzed_categories": liked_categories,
-                        "candidates_breakdown": cand_breakdown,
-                        "recommendations": [
-                            {
-                                "id": r.id,
-                                "title": r.title,
-                                "reason": r.reason,
-                                "also_liked_by": r.also_liked_by,
-                                "candidate_source": r.candidate_source,
-                            }
-                            for r in heuristic_items
-                        ],
-                    },
-                    indent=2,
-                ),
-                summary=f"Heuristic engine analyzed {len(liked_products)} positive item(s) ({cand_breakdown}). Matched categories ({', '.join(liked_categories)}) and co-like history across {len(candidates)} candidates.",
-            )
-            cls._log_ai_event(session_id, "FALLBACK_HEURISTIC", metadata.model, latency_ms, user_profile_summary, heuristic_items)
-            await cls._record_log(
-                db=db,
-                session_id=session_id,
-                input_product_ids=liked_ids,
-                negative_product_ids=disliked_ids,
-                recommendations=heuristic_items,
-                source="fallback_heuristic",
-                model=metadata.model,
-                latency_ms=latency_ms,
-            )
-            return RecommendationResponse(
-                session_id=session_id,
-                recommendations=heuristic_items,
-                based_on_product_ids=liked_ids,
-                source="fallback_heuristic",
-                ai_metadata=metadata,
-            )
-
-        # 5. Call Google Gemini API
-        ai_recommendations, raw_text, prompt_used, error_msg = await cls._call_gemini_api(
-            api_key=api_key,
-            model_name=settings.GEMINI_MODEL,
-            liked_rows=liked_rows,
-            candidates=candidates,
-            limit=limit,
-            disliked_rows=disliked_rows,
-        )
-
-        latency_ms = int((time.perf_counter() - start_time) * 1000)
-
-        if ai_recommendations:
-            metadata = AIMetadata(
-                model=f"Google Gemini Studio ({settings.GEMINI_MODEL})",
-                source="gemini",
-                status="success",
-                latency_ms=latency_ms,
-                generated_at=datetime.now(timezone.utc).isoformat(),
-                user_profile=user_profile_summary,
-                candidate_count=min(len(candidates), 20),
                 prompt_used=prompt_used,
-                raw_response=raw_text,
-                summary=f"Gemini analyzed {len(liked_products)} liked product(s) against candidates ({cand_breakdown}) and generated personalized collaborative reasoning.",
+                raw_response=raw_text or json.dumps({"error": error_msg or "Unknown API error"}, indent=2),
+                summary=f"Gemini API returned an error ({error_msg}). Engaged fallback heuristic engine ({cand_breakdown}) to guarantee seamless recommendations.",
             )
-            cls._log_ai_event(session_id, "GEMINI", metadata.model, latency_ms, user_profile_summary, ai_recommendations)
+            if not settings.DEBUG_AI:
+                metadata.prompt_used = None
+                metadata.raw_response = None
+
+            cls._log_ai_event(session_id, "FALLBACK_HEURISTIC_AFTER_ERROR", metadata.model, latency_ms, user_profile_summary, heuristic_items)
             await cls._record_log(
                 db=db,
                 session_id=session_id,
                 input_product_ids=liked_ids,
                 negative_product_ids=disliked_ids,
-                recommendations=ai_recommendations,
-                source="gemini",
+                recommendations=heuristic_items,
+                source="fallback_heuristic",
                 model=metadata.model,
                 latency_ms=latency_ms,
             )
             return RecommendationResponse(
                 session_id=session_id,
-                recommendations=ai_recommendations,
+                recommendations=heuristic_items,
                 based_on_product_ids=liked_ids,
-                source="gemini",
+                source="fallback_heuristic",
                 ai_metadata=metadata,
+                cached=False,
             )
-
-        # 6. Fallback if AI call failed
-        heuristic_items = cls._build_heuristic_recommendations(
-            liked_products, candidates, limit, disliked_products=disliked_products
-        )
-        metadata = AIMetadata(
-            model="Content-Based Heuristic (Gemini Fallback)",
-            source="fallback_heuristic",
-            status="fallback_due_to_api_error",
-            latency_ms=latency_ms,
-            generated_at=datetime.now(timezone.utc).isoformat(),
-            user_profile=user_profile_summary,
-            candidate_count=len(candidates),
-            prompt_used=prompt_used,
-            raw_response=raw_text or json.dumps({"error": error_msg or "Unknown API error"}, indent=2),
-            summary=f"Gemini API returned an error ({error_msg}). Engaged fallback heuristic engine ({cand_breakdown}) to guarantee seamless recommendations.",
-        )
-        cls._log_ai_event(session_id, "FALLBACK_HEURISTIC_AFTER_ERROR", metadata.model, latency_ms, user_profile_summary, heuristic_items)
-        await cls._record_log(
-            db=db,
-            session_id=session_id,
-            input_product_ids=liked_ids,
-            negative_product_ids=disliked_ids,
-            recommendations=heuristic_items,
-            source="fallback_heuristic",
-            model=metadata.model,
-            latency_ms=latency_ms,
-        )
-        return RecommendationResponse(
-            session_id=session_id,
-            recommendations=heuristic_items,
-            based_on_product_ids=liked_ids,
-            source="fallback_heuristic",
-            ai_metadata=metadata,
-        )
 
     @classmethod
     async def _record_log(
@@ -600,10 +787,11 @@ class GeminiRecommenderService:
                     tags=p.tags or [],
                     specs=getattr(p, "specs", {}) or {},
                     reason=f"Popular favorite in {p.category} with {p.rating}★ rating",
-                    confidence=0.85,
+                    confidence=None,
                     also_liked_by=0,
                     because_you_liked=[],
                     candidate_source="content",
+                    ranked_by="heuristic",
                 )
             )
         return recs
@@ -702,10 +890,11 @@ class GeminiRecommenderService:
                     tags=p.tags or [],
                     specs=getattr(p, "specs", {}) or {},
                     reason=reason,
-                    confidence=min(0.92, max(0.50, 0.70 + (score * 0.03))),
+                    confidence=None,
                     also_liked_by=also_liked_by,
                     because_you_liked=because_you_liked,
                     candidate_source=candidate_source,
+                    ranked_by="heuristic",
                 )
             )
         return recs
@@ -822,7 +1011,7 @@ JSON Schema:
                         response_schema=GeminiRecList,
                     ),
                 ),
-                timeout=10,
+                timeout=settings.GEMINI_TIMEOUT_SECONDS,
             )
 
             raw_text = response.text
@@ -856,20 +1045,26 @@ JSON Schema:
                             tags=prod.tags or [],
                             specs=getattr(prod, "specs", {}) or {},
                             reason=reason,
-                            confidence=0.96,
+                            confidence=None,
                             also_liked_by=also_liked_by,
                             because_you_liked=because_you_liked,
                             candidate_source=candidate_source,
+                            ranked_by="gemini",
                         )
                     )
 
             return results if results else None, raw_text, prompt, None
 
         except asyncio.TimeoutError:
-            err_msg = "Gemini API request timed out after 10 seconds"
+            err_msg = f"Gemini API request timed out after {settings.GEMINI_TIMEOUT_SECONDS} seconds"
             logger.warning(err_msg)
             return None, None, prompt, err_msg
         except Exception as exc:
+            if _is_rate_limited_error(exc):
+                set_cooldown(settings.GEMINI_COOLDOWN_SECONDS)
+                logger.warning(
+                    f"Gemini API rate limit reached (429/RESOURCE_EXHAUSTED). Entering cooldown for {settings.GEMINI_COOLDOWN_SECONDS}s."
+                )
             err_msg = str(exc)
             if api_key and api_key in err_msg:
                 err_msg = err_msg.replace(api_key, "[REDACTED]")

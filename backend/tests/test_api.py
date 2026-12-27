@@ -4,6 +4,8 @@ import httpx
 from app.database import init_db
 from app.main import app
 from app.seed import seed_products, seed_synthetic_users
+from app.services.cache import recommendation_cache
+from app.services.recommender import reset_cooldown
 
 
 @pytest.fixture(autouse=True)
@@ -11,6 +13,15 @@ async def ensure_db():
     await init_db()
     await seed_products(force=False)
     await seed_synthetic_users()
+
+
+@pytest.fixture(autouse=True)
+def clear_cache_and_cooldown():
+    recommendation_cache.clear()
+    reset_cooldown()
+    yield
+    recommendation_cache.clear()
+    reset_cooldown()
 
 
 @pytest.mark.asyncio
@@ -841,6 +852,229 @@ async def test_session_management_history_and_synthetic_protection(monkeypatch):
         )
         assert synth_resume_resp.status_code == 403
         assert "Synthetic demo sessions are read-only" in synth_resume_resp.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_gemini_quota_protection_and_cache(monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.config import settings
+    from app.services.recommender import GeminiRecommenderService
+    from app.schemas import RecommendationItem
+
+    recommendation_cache.clear()
+    reset_cooldown()
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-dummy-gemini-key")
+    monkeypatch.setattr(settings, "DEBUG_AI", False)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # Create user session and like product 1
+        sess_resp = await client.post("/api/user/session", json={})
+        sid = sess_resp.json()["id"]
+        await client.post(
+            "/api/products/like",
+            json={"session_id": sid, "product_id": 1, "is_liked": True},
+        )
+
+        mock_rec_item = RecommendationItem(
+            id=2,
+            title="Apex Pulse Smartwatch Pro",
+            category="Electronics",
+            price=249.5,
+            image_url="/products/product-2.svg",
+            rating=4.8,
+            reason="Great companion watch for your headphones",
+            confidence=None,
+            ranked_by="gemini",
+        )
+        mock_gemini = AsyncMock(return_value=([mock_rec_item], '{"recommendations": [{"id": 2}]}', "prompt", None))
+        monkeypatch.setattr(GeminiRecommenderService, "_call_gemini_api", mock_gemini)
+
+        # 1. Two identical GET calls -> mock called once; second response cached=true; history total == 1.
+        rec1 = await client.get(f"/api/recommendations?session_id={sid}&limit=4")
+        assert rec1.status_code == 200
+        data1 = rec1.json()
+        assert data1["cached"] is False
+        assert mock_gemini.call_count == 1
+
+        rec2 = await client.get(f"/api/recommendations?session_id={sid}&limit=4")
+        assert rec2.status_code == 200
+        data2 = rec2.json()
+        assert data2["cached"] is True
+        assert mock_gemini.call_count == 1  # Not called again!
+
+        # History total == 1 (cache hit doesn't write to history log)
+        hist = await client.get(f"/api/user/session/history?session_id={sid}")
+        assert hist.status_code == 200
+        assert hist.json()["total"] == 1
+
+        # 2. refresh=true -> mock called again; cached=false.
+        rec_ref = await client.get(f"/api/recommendations?session_id={sid}&limit=4&refresh=true")
+        assert rec_ref.status_code == 200
+        data_ref = rec_ref.json()
+        assert data_ref["cached"] is False
+        assert mock_gemini.call_count == 2
+
+        # 3. After liking another product, the next call is a cache miss (key changed).
+        await client.post(
+            "/api/products/like",
+            json={"session_id": sid, "product_id": 3, "is_liked": True},
+        )
+        rec_after_like = await client.get(f"/api/recommendations?session_id={sid}&limit=4")
+        assert rec_after_like.status_code == 200
+        assert rec_after_like.json()["cached"] is False
+        assert mock_gemini.call_count == 3
+
+
+@pytest.mark.asyncio
+async def test_gemini_top_up_and_rate_limit_cooldown(monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.config import settings
+    from app.services.recommender import GeminiRecommenderService
+    from app.schemas import RecommendationItem
+
+    recommendation_cache.clear()
+    reset_cooldown()
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-dummy-gemini-key")
+    monkeypatch.setattr(settings, "DEBUG_AI", False)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        sess_resp = await client.post("/api/user/session", json={})
+        sid = sess_resp.json()["id"]
+        await client.post(
+            "/api/products/like",
+            json={"session_id": sid, "product_id": 1, "is_liked": True},
+        )
+
+        # 4. Mock returns 1 valid id (2) with limit 4 ->
+        # 4 items, 1 ranked_by "gemini", 3 ranked_by "heuristic", source "gemini".
+        mock_rec_item = RecommendationItem(
+            id=2,
+            title="Apex Pulse Smartwatch Pro",
+            category="Electronics",
+            price=249.5,
+            image_url="/products/product-2.svg",
+            rating=4.8,
+            reason="Gemini recommended",
+            confidence=None,
+            ranked_by="gemini",
+        )
+        mock_call = AsyncMock(return_value=([mock_rec_item], "raw", "prompt", None))
+        monkeypatch.setattr(GeminiRecommenderService, "_call_gemini_api", mock_call)
+
+        topup_resp = await client.get(f"/api/recommendations?session_id={sid}&limit=4&refresh=true")
+        assert topup_resp.status_code == 200
+        topup_data = topup_resp.json()
+        assert topup_data["source"] == "gemini"
+        items = topup_data["recommendations"]
+        assert len(items) == 4
+        gemini_items = [i for i in items if i["ranked_by"] == "gemini"]
+        heuristic_items = [i for i in items if i["ranked_by"] == "heuristic"]
+        assert len(gemini_items) == 1
+        assert gemini_items[0]["id"] == 2
+        assert len(heuristic_items) == 3
+
+        # 5. Mock raises an error with code 429 -> fallback with status "fallback_rate_limited";
+        # next call within cooldown does NOT call the mock.
+        class RateLimitError(Exception):
+            code = 429
+
+        mock_call_429 = AsyncMock(side_effect=RateLimitError("429 RESOURCE_EXHAUSTED: rate limit exceeded"))
+        monkeypatch.setattr(GeminiRecommenderService, "_call_gemini_api", mock_call_429)
+
+        resp_429 = await client.get(f"/api/recommendations?session_id={sid}&limit=4&refresh=true")
+        assert resp_429.status_code == 200
+        data_429 = resp_429.json()
+        assert data_429["source"] == "fallback_heuristic"
+        assert data_429["ai_metadata"]["status"] == "fallback_rate_limited"
+        assert mock_call_429.call_count == 1
+
+        # Next call within cooldown should skip calling mock_call_429 completely!
+        resp_cooldown = await client.get(f"/api/recommendations?session_id={sid}&limit=4&refresh=true")
+        assert resp_cooldown.status_code == 200
+        assert resp_cooldown.json()["ai_metadata"]["status"] == "fallback_rate_limited"
+        assert mock_call_429.call_count == 1  # Still 1! Mock was not invoked again.
+
+
+@pytest.mark.asyncio
+async def test_debug_ai_and_fallback_never_cached_and_no_fake_confidence(monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.config import settings
+    from app.services.recommender import GeminiRecommenderService
+    from app.schemas import RecommendationItem
+
+    recommendation_cache.clear()
+    reset_cooldown()
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        sess_resp = await client.post("/api/user/session", json={})
+        sid = sess_resp.json()["id"]
+        await client.post(
+            "/api/products/like",
+            json={"session_id": sid, "product_id": 1, "is_liked": True},
+        )
+
+        # 6. DEBUG_AI false -> prompt_used and raw_response are null; DEBUG_AI true -> present.
+        monkeypatch.setattr(settings, "GEMINI_API_KEY", "test-key")
+        monkeypatch.setattr(settings, "DEBUG_AI", False)
+
+        mock_rec_item = RecommendationItem(
+            id=2,
+            title="Apex Pulse Smartwatch Pro",
+            category="Electronics",
+            price=249.5,
+            image_url="/products/product-2.svg",
+            rating=4.8,
+            reason="Gemini pick",
+            confidence=None,
+            ranked_by="gemini",
+        )
+        mock_call = AsyncMock(return_value=([mock_rec_item], '{"raw": "response"}', "Sample prompt text", None))
+        monkeypatch.setattr(GeminiRecommenderService, "_call_gemini_api", mock_call)
+
+        resp_no_debug = await client.get(f"/api/recommendations?session_id={sid}&limit=1&refresh=true")
+        assert resp_no_debug.status_code == 200
+        meta_no_debug = resp_no_debug.json()["ai_metadata"]
+        assert meta_no_debug["prompt_used"] is None
+        assert meta_no_debug["raw_response"] is None
+
+        monkeypatch.setattr(settings, "DEBUG_AI", True)
+        resp_debug = await client.get(f"/api/recommendations?session_id={sid}&limit=1&refresh=true")
+        assert resp_debug.status_code == 200
+        meta_debug = resp_debug.json()["ai_metadata"]
+        assert meta_debug["prompt_used"] == "Sample prompt text"
+        assert meta_debug["raw_response"] == '{"raw": "response"}'
+
+        # 7. Fallback results (no key) are never cached (two calls -> both cached=false, history total == 2)
+        monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+        recommendation_cache.clear()
+
+        # Reset session history
+        await client.post(f"/api/user/session/reset?session_id={sid}")
+        await client.post(
+            "/api/products/like",
+            json={"session_id": sid, "product_id": 1, "is_liked": True},
+        )
+
+        fb1 = await client.get(f"/api/recommendations?session_id={sid}&limit=2")
+        assert fb1.status_code == 200
+        assert fb1.json()["cached"] is False
+
+        fb2 = await client.get(f"/api/recommendations?session_id={sid}&limit=2")
+        assert fb2.status_code == 200
+        assert fb2.json()["cached"] is False
+
+        hist = await client.get(f"/api/user/session/history?session_id={sid}")
+        assert hist.status_code == 200
+        assert hist.json()["total"] == 2
+
+        # 8. No item has a hard-coded confidence (all null)
+        for item in fb1.json()["recommendations"]:
+            assert item["confidence"] is None
 
 
 

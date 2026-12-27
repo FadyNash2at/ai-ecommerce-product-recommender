@@ -199,9 +199,10 @@ export const api = {
   /**
    * Get AI recommendations for active session
    */
-  async getRecommendations(limit = 4): Promise<RecommendationResponse> {
+  async getRecommendations(limit = 4, refresh = false): Promise<RecommendationResponse> {
     const sessionId = getSessionId();
-    return request<RecommendationResponse>(`/recommendations?session_id=${sessionId}&limit=${limit}`);
+    const refreshParam = refresh ? '&refresh=true' : '';
+    return request<RecommendationResponse>(`/recommendations?session_id=${sessionId}&limit=${limit}${refreshParam}`);
   },
 
   /**

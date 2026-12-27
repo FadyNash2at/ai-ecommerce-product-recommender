@@ -203,10 +203,11 @@ class RecommendationItem(BaseModel):
     tags: List[str] = Field(default_factory=list)
     specs: Optional[dict] = Field(default_factory=dict)
     reason: str = Field(..., description="AI generated explanation badge")
-    confidence: Optional[float] = Field(default=0.95, ge=0.0, le=1.0)
+    confidence: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     also_liked_by: int = 0
     because_you_liked: List[int] = Field(default_factory=list)
     candidate_source: str = "content"
+    ranked_by: str = Field(default="gemini", description="'gemini' or 'heuristic'")
 
 
 class AIMetadata(BaseModel):
@@ -232,6 +233,7 @@ class RecommendationRequest(BaseModel):
         description="Active session UUID",
     )
     limit: int = Field(default=4, ge=1, le=10)
+    refresh: bool = Field(default=False, description="Bypass cache and force fresh generation")
 
     @field_validator("session_id")
     @classmethod
@@ -281,3 +283,4 @@ class RecommendationResponse(BaseModel):
     source: str = Field(..., description="'gemini', 'fallback_heuristic', or 'fallback_popularity'")
     status: str = "success"
     ai_metadata: Optional[AIMetadata] = Field(None, description="Detailed trace and telemetry of the AI engine reaction")
+    cached: bool = Field(default=False, description="Whether this response was served from the in-memory TTL cache")

@@ -8,6 +8,7 @@ interface RecommendationsSectionProps {
   source: string;
   likedCount: number;
   metadata?: AIMetadata | null;
+  isCached?: boolean;
   onRefresh: () => void;
   onLikeProduct: (productId: number) => Promise<void>;
   onScrollToCatalog: () => void;
@@ -21,6 +22,7 @@ export const RecommendationsSection: React.FC<RecommendationsSectionProps> = ({
   source,
   likedCount,
   metadata,
+  isCached,
   onRefresh,
   onLikeProduct,
   onScrollToCatalog,
@@ -43,19 +45,30 @@ export const RecommendationsSection: React.FC<RecommendationsSectionProps> = ({
               <Sparkles className="w-6 h-6 animate-pulse" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-xl sm:text-2xl font-bold tracking-tight">
                   Recommended For You
                 </h2>
-                <span
-                  className={`text-[11px] font-semibold px-2 py-0.5 rounded-full uppercase tracking-wider ${
-                    isAiPowered
-                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                      : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
-                  }`}
-                >
-                  {isAiPowered ? 'Gemini AI Live' : 'Trending Engine'}
-                </span>
+                {metadata?.status === 'fallback_rate_limited' ? (
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    AI quota cooldown, showing fallback picks
+                  </span>
+                ) : (
+                  <span
+                    className={`text-[11px] font-semibold px-2 py-0.5 rounded-full uppercase tracking-wider ${
+                      isAiPowered
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                        : 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
+                    }`}
+                  >
+                    {isAiPowered ? 'Gemini AI Live' : 'Trending Engine'}
+                  </span>
+                )}
+                {isCached && (
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+                    cached
+                  </span>
+                )}
               </div>
               <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
                 {likedCount > 0
@@ -82,7 +95,8 @@ export const RecommendationsSection: React.FC<RecommendationsSectionProps> = ({
             )}
 
             <button
-              onClick={onRefresh}
+              type="button"
+              onClick={() => onRefresh()}
               disabled={isLoading}
               className="flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white/10 hover:bg-white/20 border border-white/20 text-white backdrop-blur-md transition-all active:scale-95 disabled:opacity-50 shadow-sm"
             >
@@ -173,14 +187,19 @@ export const RecommendationsSection: React.FC<RecommendationsSectionProps> = ({
                       </span>
                     </div>
 
-                    {/* Collaborative Co-Shoppers Badge */}
-                    {item.also_liked_by && item.also_liked_by > 0 ? (
-                      <div className="mb-2">
+                    {/* Badges: Collaborative Co-Shoppers and Heuristic Tag */}
+                    <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                      {item.also_liked_by && item.also_liked_by > 0 ? (
                         <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/30">
                           👥 {item.also_liked_by} shopper{item.also_liked_by > 1 ? 's' : ''}
                         </span>
-                      </div>
-                    ) : null}
+                      ) : null}
+                      {item.ranked_by === 'heuristic' && (
+                        <span className="inline-flex items-center text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-950/80 text-amber-300 border border-amber-800/50">
+                          heuristic
+                        </span>
+                      )}
+                    </div>
 
                     {/* AI Explanation Badge */}
                     <div className="bg-purple-950/60 border border-purple-500/30 rounded-xl p-2.5 mb-3">

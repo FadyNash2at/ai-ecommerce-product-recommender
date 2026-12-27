@@ -16,6 +16,7 @@ router = APIRouter(prefix="/recommendations", tags=["Recommendations"])
 async def get_recommendations_get(
     session_id: str = Depends(get_session_id),
     limit: int = Query(4, ge=1, le=12, description="Number of recommendations to retrieve"),
+    refresh: bool = Query(False, description="Bypass cache and force fresh generation"),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -25,6 +26,7 @@ async def get_recommendations_get(
         db=db,
         limit=limit,
         session_id=session_id,
+        refresh=refresh,
     )
 
 
@@ -56,4 +58,5 @@ async def get_recommendations_post(
         limit=payload.limit or 4,
         session_id=session_id,
         product_ids=payload.product_ids,
+        refresh=payload.refresh,
     )

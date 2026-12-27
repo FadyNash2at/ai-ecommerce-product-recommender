@@ -224,9 +224,11 @@ export const AIInspectorModal: React.FC<AIInspectorModalProps> = ({
 
                     <div className="flex items-center sm:flex-col items-end gap-2 flex-shrink-0 text-right">
                       <span className="text-base font-bold text-white">${item.price.toFixed(2)}</span>
-                      <span className="text-[11px] text-emerald-400 font-semibold bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-800/40">
-                        {Math.round((item.confidence || 0.95) * 100)}% match
-                      </span>
+                      {item.ranked_by === 'heuristic' && (
+                        <span className="text-[10px] text-amber-300 font-semibold bg-amber-950/40 px-2 py-0.5 rounded-md border border-amber-800/40">
+                          heuristic pick
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -237,20 +239,31 @@ export const AIInspectorModal: React.FC<AIInspectorModalProps> = ({
           {/* TAB 2: Raw AI Output (JSON) */}
           {activeTab === 'raw' && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>Exact payload returned by the recommendation service:</span>
-                <button
-                  onClick={handleCopyRaw}
-                  className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition-colors"
-                >
-                  {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copied ? 'Copied JSON' : 'Copy Payload'}</span>
-                </button>
-              </div>
+              {!metadata.raw_response ? (
+                <div className="p-8 text-center text-slate-400 bg-slate-900 rounded-2xl border border-slate-800">
+                  <Terminal className="w-8 h-8 text-purple-400 mx-auto mb-2 opacity-60" />
+                  <p className="text-sm font-medium text-slate-300">
+                    Prompt details hidden (set DEBUG_AI=true on the backend to inspect)
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span>Exact payload returned by the recommendation service:</span>
+                    <button
+                      onClick={handleCopyRaw}
+                      className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition-colors"
+                    >
+                      {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copied ? 'Copied JSON' : 'Copy Payload'}</span>
+                    </button>
+                  </div>
 
-              <div className="rounded-2xl bg-slate-950 border border-slate-800 p-4 overflow-x-auto font-mono text-xs text-emerald-400 leading-relaxed max-h-[50vh]">
-                <pre>{metadata.raw_response || 'No raw text recorded.'}</pre>
-              </div>
+                  <div className="rounded-2xl bg-slate-950 border border-slate-800 p-4 overflow-x-auto font-mono text-xs text-emerald-400 leading-relaxed max-h-[50vh]">
+                    <pre>{metadata.raw_response}</pre>
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -309,13 +322,24 @@ export const AIInspectorModal: React.FC<AIInspectorModalProps> = ({
           {/* TAB 4: Prompt & Instructions */}
           {activeTab === 'prompt' && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>Exact prompt template formatted and submitted to the model:</span>
-              </div>
+              {!metadata.prompt_used ? (
+                <div className="p-8 text-center text-slate-400 bg-slate-900 rounded-2xl border border-slate-800">
+                  <Terminal className="w-8 h-8 text-purple-400 mx-auto mb-2 opacity-60" />
+                  <p className="text-sm font-medium text-slate-300">
+                    Prompt details hidden (set DEBUG_AI=true on the backend to inspect)
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between text-xs text-slate-400">
+                    <span>Exact prompt template formatted and submitted to the model:</span>
+                  </div>
 
-              <div className="rounded-2xl bg-slate-950 border border-slate-800 p-4 overflow-x-auto font-mono text-xs text-indigo-300 leading-relaxed max-h-[50vh] whitespace-pre-wrap">
-                {metadata.prompt_used || 'No prompt recorded for this execution.'}
-              </div>
+                  <div className="rounded-2xl bg-slate-950 border border-slate-800 p-4 overflow-x-auto font-mono text-xs text-indigo-300 leading-relaxed max-h-[50vh] whitespace-pre-wrap">
+                    {metadata.prompt_used}
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>

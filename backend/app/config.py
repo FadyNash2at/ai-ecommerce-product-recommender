@@ -33,6 +33,26 @@ class Settings(BaseSettings):
         default=True,
         description="If true, seed synthetic persona sessions and co-like interactions at startup"
     )
+    RECOMMENDATION_CACHE_TTL_SECONDS: int = Field(
+        default=600,
+        description="TTL for recommendation cache in seconds (0 disables caching)"
+    )
+    RECOMMENDATION_CACHE_MAX_ENTRIES: int = Field(
+        default=500,
+        description="Maximum entries stored in recommendation cache before eviction"
+    )
+    GEMINI_TIMEOUT_SECONDS: float = Field(
+        default=10.0,
+        description="Timeout for Google Gemini API calls in seconds"
+    )
+    GEMINI_COOLDOWN_SECONDS: int = Field(
+        default=60,
+        description="Cooldown duration in seconds after encountering HTTP 429 rate limit"
+    )
+    DEBUG_AI: bool = Field(
+        default=False,
+        description="If true, expose raw prompt and LLM response in AI metadata"
+    )
 
     @field_validator("CORS_ORIGINS", mode="before")
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:
