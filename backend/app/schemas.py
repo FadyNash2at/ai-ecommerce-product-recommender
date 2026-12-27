@@ -98,6 +98,7 @@ class SessionInitRequest(BaseModel):
 
 class SessionOut(BaseModel):
     id: str
+    is_synthetic: bool = False
     created_at: Optional[datetime] = None
     liked_products: List[ProductOut] = Field(default_factory=list)
     rated_products: List[ProductOut] = Field(default_factory=list)

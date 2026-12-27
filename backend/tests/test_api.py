@@ -3,13 +3,14 @@ import uuid
 import httpx
 from app.database import init_db
 from app.main import app
-from app.seed import seed_products
+from app.seed import seed_products, seed_synthetic_users
 
 
 @pytest.fixture(autouse=True)
 async def ensure_db():
     await init_db()
     await seed_products(force=False)
+    await seed_synthetic_users()
 
 
 @pytest.mark.asyncio
@@ -384,6 +385,118 @@ async def test_separated_like_and_rating_signals():
         assert rec_data["based_on_product_ids"] == [1]
         rec_ids = [r["id"] for r in rec_data["recommendations"]]
         assert 2 not in rec_ids
+
+
+@pytest.mark.asyncio
+async def test_synthetic_users_and_session_protection():
+    from collections import defaultdict
+    from sqlalchemy import select, func
+    from app.models import Product, Session, Interaction
+    from app.database import AsyncSessionLocal
+
+    # 1. Exactly 18 synthetic sessions exist; calling seed_synthetic_users twice keeps counts unchanged
+    async with AsyncSessionLocal() as session:
+        synth_sessions = (
+            await session.execute(select(Session).where(Session.is_synthetic == True))
+        ).scalars().all()
+        assert len(synth_sessions) == 18
+
+        synth_inter_count_1 = (
+            await session.execute(
+                select(func.count(Interaction.id))
+                .join(Session, Interaction.session_id == Session.id)
+                .where(Session.is_synthetic == True)
+            )
+        ).scalar_one()
+
+    # Call seed_synthetic_users again
+    await seed_synthetic_users()
+
+    async with AsyncSessionLocal() as session:
+        synth_sessions_2 = (
+            await session.execute(select(Session).where(Session.is_synthetic == True))
+        ).scalars().all()
+        assert len(synth_sessions_2) == 18
+
+        synth_inter_count_2 = (
+            await session.execute(
+                select(func.count(Interaction.id))
+                .join(Session, Interaction.session_id == Session.id)
+                .where(Session.is_synthetic == True)
+            )
+        ).scalar_one()
+        assert synth_inter_count_2 == synth_inter_count_1
+
+        # 2. Every synthetic interaction references an existing product
+        all_product_ids = set(
+            (await session.execute(select(Product.id))).scalars().all()
+        )
+        synth_interactions = (
+            await session.execute(
+                select(Interaction)
+                .join(Session, Interaction.session_id == Session.id)
+                .where(Session.is_synthetic == True)
+            )
+        ).scalars().all()
+
+        assert len(synth_interactions) > 0
+        for inter in synth_interactions:
+            assert inter.product_id in all_product_ids
+
+        # 3. Each synthetic user has at least 4 liked products
+        user_likes = defaultdict(list)
+        for inter in synth_interactions:
+            if inter.is_liked:
+                user_likes[inter.session_id].append(inter.product_id)
+
+        assert len(user_likes) == 18
+        for sess_id, liked_ids in user_likes.items():
+            assert len(liked_ids) >= 4, f"Session {sess_id} has fewer than 4 likes"
+
+        # 4. Co-like data exists: for product 1, at least one OTHER product is liked by >= 2 synthetic users who also liked product 1
+        p1_sessions = {
+            inter.session_id
+            for inter in synth_interactions
+            if inter.product_id == 1 and inter.is_liked
+        }
+        assert len(p1_sessions) >= 2, "Product 1 should be liked by at least 2 synthetic users"
+
+        other_product_co_likes = defaultdict(int)
+        for inter in synth_interactions:
+            if inter.session_id in p1_sessions and inter.product_id != 1 and inter.is_liked:
+                other_product_co_likes[inter.product_id] += 1
+
+        assert any(
+            count >= 2 for count in other_product_co_likes.values()
+        ), f"Expected at least one co-liked product with >= 2 users, got {dict(other_product_co_likes)}"
+
+        # Pick one synthetic session for reset protection testing
+        synthetic_session_id = synth_sessions[0].id
+
+    # 5. Reset of a synthetic session -> 403; reset of a normal session still works
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # Reset synthetic session -> 403 Forbidden
+        bad_reset_resp = await client.post(
+            f"/api/user/session/reset?session_id={synthetic_session_id}"
+        )
+        assert bad_reset_resp.status_code == 403
+        assert "Synthetic demo sessions cannot be reset" in bad_reset_resp.json()["detail"]
+
+        # Reset normal user session -> 200 OK
+        normal_session_id = str(uuid.uuid4())
+        await client.post(
+            "/api/products/like",
+            json={"session_id": normal_session_id, "product_id": 1, "is_liked": True},
+        )
+        good_reset_resp = await client.post(
+            f"/api/user/session/reset?session_id={normal_session_id}"
+        )
+        assert good_reset_resp.status_code == 200
+        assert good_reset_resp.json()["liked_products"] == []
+        assert good_reset_resp.json()["total_interactions"] == 0
+        assert good_reset_resp.json()["is_synthetic"] is False
+
 
 
 

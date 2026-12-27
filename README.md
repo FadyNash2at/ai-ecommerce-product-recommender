@@ -185,6 +185,24 @@ The database schema is managed using **Alembic**:
   ```
   > ⚠️ **WARNING**: Force re-seeding deletes all existing products from the database, which **wipes all user interactions and likes** via database `ON DELETE CASCADE`.
 
+### Synthetic Demo Users (Personas)
+Collaborative filtering ("users who liked X also liked Y") requires real historical co-engagement data across multiple users. To provide realistic co-like patterns out of the box without requiring manual manual interaction setup, the database seeds **18 synthetic user sessions** based on **6 deterministic personas** (`backend/app/synthetic_personas.json`):
+1. **Audiophile / Tech** (`audiophile`, 3 users): High affinity for Electronics (`audio`, `wireless`, `music`) with secondary Fitness/Outdoor cross-likes.
+2. **Home Cook & Culinary** (`home_cook`, 3 users): High affinity for Home & Living (`kitchen`, `cooking`, `cookware`, `coffee`) with secondary Beauty/Wellness cross-likes.
+3. **Fitness & Outdoors Athlete** (`fitness`, 3 users): High affinity for Fitness & Outdoors (`fitness`, `workout`, `gym`, `outdoor`) with secondary Electronics cross-likes.
+4. **Fashion & Lifestyle** (`fashion`, 3 users): High affinity for Fashion (`apparel`, `fashion`, `casual`, `leather`) with secondary Beauty/Wellness cross-likes.
+5. **Beauty & Wellness Enthusiast** (`wellness`, 3 users): High affinity for Beauty & Wellness (`skincare`, `wellness`, `aromatherapy`, `relaxation`) with secondary Home & Living cross-likes.
+6. **Remote Worker / WFH** (`remote_worker`, 3 users): High affinity for Electronics (`productivity`, `office`, `desk-setup`, `ergonomic`) with secondary Home & Living cross-likes.
+
+**Characteristics & Rules:**
+- **Deterministic & Idempotent**: Session UUIDs are generated from a constant namespace (`uuid.uuid5`), and seeding uses `ON CONFLICT DO NOTHING`. Running the seeder multiple times adds 0 records and leaves existing data intact.
+- **Flag Control (`SEED_SYNTHETIC_USERS`)**: Enabled by default (`SEED_SYNTHETIC_USERS=true`). Set to `false` in `.env` to disable synthetic user generation.
+- **CLI Seeding**:
+  ```bash
+  docker compose exec backend python -m app.seed --synthetic-only
+  ```
+- **Session Protection (`is_synthetic`)**: Synthetic sessions have `is_synthetic=True` in the database. Resetting a synthetic demo session via `/api/user/session/reset` is blocked with **HTTP 403 Forbidden** to protect baseline co-engagement patterns.
+
 ---
 
 ## 6. API Reference Table
@@ -256,6 +274,7 @@ python -m pytest tests/test_api.py -v
 1. **Candidate Pool Bounding**: For low-latency responses with Gemini Flash (~1.2s), the candidate pool is bounded to the top 20 candidate items. In a catalog with 100,000+ items, a vector database (such as pgvector or ChromaDB) would serve as a pre-filtering ANN layer before LLM re-ranking.
 2. **Multi-Item Carts & Purchases**: Currently focused on Likes and 1-5 Star Ratings as interaction signals. Future versions can incorporate "Add to Cart" and "Purchased" signals into user profiles.
 3. **Session Expiry**: Sessions are persistent indefinitely in the database; in enterprise production, a background cron job could archive sessions older than 90 days.
+4. **Synthetic Baseline Data**: Collaborative recommendations are partly based on seeded synthetic user persona behaviour to establish initial co-engagement density.
 
 ---
 

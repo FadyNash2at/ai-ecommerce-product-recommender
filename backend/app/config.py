@@ -29,6 +29,10 @@ class Settings(BaseSettings):
         default=False,
         description="If true, upsert products from mock_products.json on startup"
     )
+    SEED_SYNTHETIC_USERS: bool = Field(
+        default=True,
+        description="If true, seed synthetic persona sessions and co-like interactions at startup"
+    )
 
     @field_validator("CORS_ORIGINS", mode="before")
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:

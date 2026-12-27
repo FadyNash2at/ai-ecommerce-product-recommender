@@ -8,7 +8,7 @@ from sqlalchemy import text
 
 from app.config import settings
 from app.database import AsyncSessionLocal
-from app.seed import seed_products
+from app.seed import seed_products, seed_synthetic_users
 from app.api.products import router as products_router
 from app.api.interactions import router as interactions_router
 from app.api.session import router as session_router
@@ -20,9 +20,12 @@ async def lifespan(app: FastAPI):
     """
     Application lifecycle events:
     - Seed product catalog if empty
+    - Seed synthetic personas if enabled
     """
     print("[Startup] Verifying product catalog seeding...")
     await seed_products(force=False)
+    if settings.SEED_SYNTHETIC_USERS:
+        await seed_synthetic_users()
     yield
     print("[Shutdown] Application stopping...")
 

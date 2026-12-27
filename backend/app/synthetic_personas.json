@@ -1,0 +1,103 @@
+[
+  {
+    "key": "audiophile",
+    "label": "Audiophile / Tech",
+    "users": 3,
+    "primary_categories": [
+      "Electronics"
+    ],
+    "primary_tags": [
+      "audio",
+      "wireless",
+      "music"
+    ],
+    "secondary_categories": [
+      "Fitness & Outdoors"
+    ]
+  },
+  {
+    "key": "home_cook",
+    "label": "Home Cook & Culinary",
+    "users": 3,
+    "primary_categories": [
+      "Home & Living"
+    ],
+    "primary_tags": [
+      "kitchen",
+      "cooking",
+      "cookware",
+      "coffee"
+    ],
+    "secondary_categories": [
+      "Beauty & Wellness"
+    ]
+  },
+  {
+    "key": "fitness",
+    "label": "Fitness & Outdoors Athlete",
+    "users": 3,
+    "primary_categories": [
+      "Fitness & Outdoors"
+    ],
+    "primary_tags": [
+      "fitness",
+      "workout",
+      "gym",
+      "outdoor"
+    ],
+    "secondary_categories": [
+      "Electronics"
+    ]
+  },
+  {
+    "key": "fashion",
+    "label": "Fashion & Lifestyle",
+    "users": 3,
+    "primary_categories": [
+      "Fashion"
+    ],
+    "primary_tags": [
+      "apparel",
+      "fashion",
+      "casual",
+      "leather"
+    ],
+    "secondary_categories": [
+      "Beauty & Wellness"
+    ]
+  },
+  {
+    "key": "wellness",
+    "label": "Beauty & Wellness Enthusiast",
+    "users": 3,
+    "primary_categories": [
+      "Beauty & Wellness"
+    ],
+    "primary_tags": [
+      "skincare",
+      "wellness",
+      "aromatherapy",
+      "relaxation"
+    ],
+    "secondary_categories": [
+      "Home & Living"
+    ]
+  },
+  {
+    "key": "remote_worker",
+    "label": "Remote Worker / WFH",
+    "users": 3,
+    "primary_categories": [
+      "Electronics"
+    ],
+    "primary_tags": [
+      "productivity",
+      "office",
+      "desk-setup",
+      "ergonomic"
+    ],
+    "secondary_categories": [
+      "Home & Living"
+    ]
+  }
+]

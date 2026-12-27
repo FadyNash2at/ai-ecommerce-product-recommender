@@ -1,6 +1,6 @@
 import uuid
 from typing import Optional
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select, delete, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -75,6 +75,7 @@ async def get_user_session(
 
     return SessionOut(
         id=sess.id,
+        is_synthetic=bool(sess.is_synthetic),
         created_at=sess.created_at,
         liked_products=liked_products,
         rated_products=rated_products,
@@ -90,6 +91,12 @@ async def reset_user_session(
     """
     Reset all likes and ratings for a session to start fresh.
     """
+    stmt = select(Session).where(Session.id == session_id)
+    res = await db.execute(stmt)
+    sess = res.scalar_one_or_none()
+    if sess and sess.is_synthetic:
+        raise HTTPException(status_code=403, detail="Synthetic demo sessions cannot be reset")
+
     await db.execute(delete(Interaction).where(Interaction.session_id == session_id))
     await db.commit()
 
