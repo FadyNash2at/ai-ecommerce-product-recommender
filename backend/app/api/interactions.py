@@ -1,11 +1,11 @@
-from typing import List
+from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import normalize_session_id
+from app.api.deps import normalize_session_id, get_optional_client_id
 from app.database import get_db
-from app.db_utils import get_insert, ensure_session
+from app.db_utils import get_insert, ensure_session, assert_not_synthetic
 from app.models import Interaction, Product
 from app.schemas import LikeRequest, RateRequest, InteractionOut, ProductOut
 
@@ -16,6 +16,7 @@ router = APIRouter(tags=["Interactions"])
 @router.post("/interactions", response_model=InteractionOut)
 async def record_like(
     payload: LikeRequest,
+    client_id: Optional[str] = Depends(get_optional_client_id),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -23,6 +24,9 @@ async def record_like(
     The rating field is deprecated and kept for backward compatibility.
     If the product is unliked and has no rating, the interaction row is deleted and id=0 is returned.
     """
+    # Protect synthetic demo sessions
+    await assert_not_synthetic(db, payload.session_id)
+
     # Verify product exists
     prod_stmt = select(Product).where(Product.id == payload.product_id)
     prod_res = await db.execute(prod_stmt)
@@ -33,8 +37,8 @@ async def record_like(
             detail=f"Product with id {payload.product_id} not found",
         )
 
-    # Ensure session exists in DB atomically
-    await ensure_session(db, payload.session_id)
+    # Ensure session exists in DB atomically with optional client_id
+    await ensure_session(db, payload.session_id, client_id=client_id)
 
     # Upsert interaction atomically on conflict
     insert_fn = get_insert(db.bind.dialect.name)
@@ -100,6 +104,7 @@ async def record_like(
 @router.post("/products/rate", response_model=InteractionOut)
 async def record_rating(
     payload: RateRequest,
+    client_id: Optional[str] = Depends(get_optional_client_id),
     db: AsyncSession = Depends(get_db),
 ):
     """
@@ -107,6 +112,9 @@ async def record_rating(
     Does not modify the is_liked state of an existing interaction.
     If the product is unliked and has no rating, the interaction row is deleted and id=0 is returned.
     """
+    # Protect synthetic demo sessions
+    await assert_not_synthetic(db, payload.session_id)
+
     # Verify product exists
     prod_stmt = select(Product).where(Product.id == payload.product_id)
     prod_res = await db.execute(prod_stmt)
@@ -117,8 +125,8 @@ async def record_rating(
             detail=f"Product with id {payload.product_id} not found",
         )
 
-    # Ensure session exists in DB atomically
-    await ensure_session(db, payload.session_id)
+    # Ensure session exists in DB atomically with optional client_id
+    await ensure_session(db, payload.session_id, client_id=client_id)
 
     # Upsert interaction atomically on conflict
     insert_fn = get_insert(db.bind.dialect.name)

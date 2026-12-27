@@ -106,13 +106,84 @@ class SessionInitRequest(BaseModel):
     session_id: Optional[str] = None
 
 
+class SessionCreateRequest(BaseModel):
+    session_id: Optional[str] = Field(default=None, description="Optional existing session UUID to resume")
+    display_name: Optional[str] = Field(default=None, max_length=60, description="Optional custom session label")
+
+    @field_validator("session_id")
+    @classmethod
+    def validate_and_normalize_session_id(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        try:
+            return str(uuid.UUID(v)).lower()
+        except (ValueError, TypeError, AttributeError):
+            raise ValueError("Invalid session_id: must be a UUID")
+
+    @field_validator("display_name")
+    @classmethod
+    def clean_display_name(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            cleaned = v.strip()
+            return cleaned if cleaned else None
+        return None
+
+
+class RecommendationLogItem(BaseModel):
+    id: int
+    title: str
+    reason: str
+    also_liked_by: int = 0
+    candidate_source: Optional[str] = "content"
+
+
+class RecommendationLogProduct(BaseModel):
+    id: int
+    title: str
+
+
+class RecommendationLogOut(BaseModel):
+    id: int
+    created_at: Optional[datetime] = None
+    source: str
+    model: str
+    latency_ms: int
+    input_products: List[RecommendationLogProduct] = Field(default_factory=list)
+    items: List[RecommendationLogItem] = Field(default_factory=list)
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class SessionOut(BaseModel):
     id: str
     is_synthetic: bool = False
+    client_id: Optional[str] = None
+    display_name: Optional[str] = None
     created_at: Optional[datetime] = None
+    last_seen_at: Optional[datetime] = None
     liked_products: List[ProductOut] = Field(default_factory=list)
     rated_products: List[ProductOut] = Field(default_factory=list)
     total_interactions: int = 0
+    recent_recommendations: List[RecommendationLogOut] = Field(default_factory=list)
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SessionHistoryResponse(BaseModel):
+    items: List[RecommendationLogOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class ClientSessionItem(BaseModel):
+    id: str
+    display_name: Optional[str] = None
+    created_at: Optional[datetime] = None
+    last_seen_at: Optional[datetime] = None
+    liked_count: int = 0
+    rated_count: int = 0
+    recommendation_count: int = 0
 
     model_config = ConfigDict(from_attributes=True)
 

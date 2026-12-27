@@ -676,6 +676,173 @@ async def test_stateless_recommendations_and_product_ids_payload(monkeypatch):
         assert sess_post_resp.json()["session_id"] == sid
 
 
+@pytest.mark.asyncio
+async def test_session_management_history_and_synthetic_protection(monkeypatch):
+    from sqlalchemy import select, func
+    from app.models import Session, RecommendationLog
+    from app.database import AsyncSessionLocal
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. POST /api/user/session {} -> 200 with a new UUID
+        create_resp = await client.post("/api/user/session", json={})
+        assert create_resp.status_code == 200
+        new_sess = create_resp.json()
+        sid = new_sess["id"]
+        assert len(sid) == 36
+        assert new_sess["display_name"] is None
+
+        # POST with that id and display_name "Fady" -> same id, name set
+        update_resp = await client.post(
+            "/api/user/session",
+            json={"session_id": sid, "display_name": "  Fady  "},
+        )
+        assert update_resp.status_code == 200
+        updated_sess = update_resp.json()
+        assert updated_sess["id"] == sid
+        assert updated_sess["display_name"] == "Fady"
+
+        # 2. GET /api/user/session for an unknown UUID -> 404 and no row created
+        unknown_id = str(uuid.uuid4())
+        async with AsyncSessionLocal() as db_session:
+            count_before = (await db_session.execute(select(func.count(Session.id)))).scalar_one()
+
+        get_404_resp = await client.get(f"/api/user/session?session_id={unknown_id}")
+        assert get_404_resp.status_code == 404
+
+        async with AsyncSessionLocal() as db_session:
+            count_after = (await db_session.execute(select(func.count(Session.id)))).scalar_one()
+        assert count_after == count_before
+
+        # 3. Two GET /api/recommendations calls -> history total == 2, newest first, items have id/title/reason
+        await client.post(
+            "/api/products/like",
+            json={"session_id": sid, "product_id": 1, "is_liked": True},
+        )
+        rec_resp_1 = await client.get(f"/api/recommendations?session_id={sid}&limit=2")
+        assert rec_resp_1.status_code == 200
+        rec_resp_2 = await client.get(f"/api/recommendations?session_id={sid}&limit=2")
+        assert rec_resp_2.status_code == 200
+
+        hist_resp = await client.get(f"/api/user/session/history?session_id={sid}&page=1&page_size=10")
+        assert hist_resp.status_code == 200
+        hist_data = hist_resp.json()
+        assert hist_data["total"] == 2
+        assert len(hist_data["items"]) == 2
+        # Check newest first
+        assert hist_data["items"][0]["id"] > hist_data["items"][1]["id"]
+        for log in hist_data["items"]:
+            assert len(log["items"]) == 2
+            for item in log["items"]:
+                assert item["id"] is not None
+                assert len(item["title"]) > 0
+                assert len(item["reason"]) > 0
+
+        # 4. Stateless POST {"product_ids":[1,3]} -> one log row with session_id NULL
+        stateless_resp = await client.post(
+            "/api/recommendations",
+            json={"product_ids": [1, 3], "limit": 2},
+        )
+        assert stateless_resp.status_code == 200
+        async with AsyncSessionLocal() as db_session:
+            null_sess_logs = (
+                await db_session.execute(
+                    select(RecommendationLog).where(RecommendationLog.session_id.is_(None))
+                )
+            ).scalars().all()
+            assert len(null_sess_logs) >= 1
+
+        # 5. GET /api/user/sessions with client A lists only A's sessions (not client B's, not synthetic); missing header -> 400
+        client_a = str(uuid.uuid4())
+        client_b = str(uuid.uuid4())
+
+        # Create session for Client A
+        sess_a_resp = await client.post(
+            "/api/user/session",
+            json={"display_name": "Session A"},
+            headers={"X-Client-ID": client_a},
+        )
+        assert sess_a_resp.status_code == 200
+        sess_a_id = sess_a_resp.json()["id"]
+
+        # Create session for Client B
+        sess_b_resp = await client.post(
+            "/api/user/session",
+            json={"display_name": "Session B"},
+            headers={"X-Client-ID": client_b},
+        )
+        assert sess_b_resp.status_code == 200
+        sess_b_id = sess_b_resp.json()["id"]
+
+        # Missing header -> 400
+        missing_header_resp = await client.get("/api/user/sessions")
+        assert missing_header_resp.status_code == 400
+
+        # Client A requests sessions
+        client_a_resp = await client.get("/api/user/sessions", headers={"X-Client-ID": client_a})
+        assert client_a_resp.status_code == 200
+        client_a_sessions = client_a_resp.json()
+        a_ids = [s["id"] for s in client_a_sessions]
+        assert sess_a_id in a_ids
+        assert sess_b_id not in a_ids
+
+        # 6. Reset clears interactions and history
+        await client.post(
+            "/api/products/like",
+            json={"session_id": sess_a_id, "product_id": 2, "is_liked": True},
+            headers={"X-Client-ID": client_a},
+        )
+        await client.get(f"/api/recommendations?session_id={sess_a_id}&limit=2")
+
+        hist_before = (
+            await client.get(f"/api/user/session/history?session_id={sess_a_id}")
+        ).json()["total"]
+        assert hist_before >= 1
+
+        reset_resp = await client.post(f"/api/user/session/reset?session_id={sess_a_id}")
+        assert reset_resp.status_code == 200
+        reset_data = reset_resp.json()
+        assert len(reset_data["liked_products"]) == 0
+        assert reset_data["total_interactions"] == 0
+
+        hist_after = (
+            await client.get(f"/api/user/session/history?session_id={sess_a_id}")
+        ).json()["total"]
+        assert hist_after == 0
+
+        # 7. Like/rate on a synthetic session -> 403; POST /api/user/session resume of a synthetic id -> 403
+        async with AsyncSessionLocal() as db_session:
+            synth_session = (
+                await db_session.execute(select(Session).where(Session.is_synthetic == True))
+            ).scalars().first()
+            assert synth_session is not None
+            synth_id = synth_session.id
+
+        synth_like_resp = await client.post(
+            "/api/products/like",
+            json={"session_id": synth_id, "product_id": 1, "is_liked": True},
+        )
+        assert synth_like_resp.status_code == 403
+        assert "Synthetic demo sessions are read-only" in synth_like_resp.json()["detail"]
+
+        synth_rate_resp = await client.post(
+            "/api/products/rate",
+            json={"session_id": synth_id, "product_id": 1, "score": 4},
+        )
+        assert synth_rate_resp.status_code == 403
+        assert "Synthetic demo sessions are read-only" in synth_rate_resp.json()["detail"]
+
+        synth_resume_resp = await client.post(
+            "/api/user/session",
+            json={"session_id": synth_id, "display_name": "Hacked"},
+        )
+        assert synth_resume_resp.status_code == 403
+        assert "Synthetic demo sessions are read-only" in synth_resume_resp.json()["detail"]
+
+
 
 
 

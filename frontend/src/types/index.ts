@@ -71,12 +71,57 @@ export interface RecommendationResponse {
   ai_metadata?: AIMetadata;
 }
 
+export interface RecommendationLogItem {
+  id: number;
+  title: string;
+  reason: string;
+  also_liked_by: number;
+  candidate_source?: string;
+}
+
+export interface RecommendationLogProduct {
+  id: number;
+  title: string;
+}
+
+export interface RecommendationLogOut {
+  id: number;
+  created_at?: string;
+  source: string;
+  model: string;
+  latency_ms: number;
+  input_products: RecommendationLogProduct[];
+  items: RecommendationLogItem[];
+}
+
+export interface SessionHistoryResponse {
+  items: RecommendationLogOut[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface ClientSessionItem {
+  id: string;
+  display_name?: string | null;
+  created_at?: string;
+  last_seen_at?: string;
+  liked_count: number;
+  rated_count: number;
+  recommendation_count: number;
+}
+
 export interface SessionData {
   id: string;
+  is_synthetic?: boolean;
+  client_id?: string | null;
+  display_name?: string | null;
   created_at?: string;
+  last_seen_at?: string;
   liked_products: Product[];
   rated_products: Product[];
   total_interactions: number;
+  recent_recommendations?: RecommendationLogOut[];
 }
 
 export interface PaginatedProducts {

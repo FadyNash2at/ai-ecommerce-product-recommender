@@ -3,6 +3,8 @@ import type {
   RecommendationResponse,
   SessionData,
   AlsoLikedResponse,
+  SessionHistoryResponse,
+  ClientSessionItem,
 } from '../types';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL
@@ -10,6 +12,7 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL
   : '/api';
 
 const SESSION_KEY = 'gemini_ecommerce_session_id';
+const CLIENT_KEY = 'novacommerce_client_id';
 
 export const UUID_V4_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -36,6 +39,18 @@ export function generateUuidV4(): string {
   }
 
   throw new Error('Web Crypto API is required for UUID generation');
+}
+
+/**
+ * Get or initialize persistent client ID for this browser
+ */
+export function getClientId(): string {
+  let clientId = localStorage.getItem(CLIENT_KEY);
+  if (!clientId || !UUID_V4_REGEX.test(clientId)) {
+    clientId = generateUuidV4();
+    localStorage.setItem(CLIENT_KEY, clientId);
+  }
+  return clientId;
 }
 
 /**
@@ -66,9 +81,11 @@ export function setSessionId(newId: string): void {
  */
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
   const sessionId = getSessionId();
+  const clientId = getClientId();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'X-Session-ID': sessionId,
+    'X-Client-ID': clientId,
     ...(options.headers as Record<string, string> || {}),
   };
 
@@ -86,6 +103,35 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
 }
 
 export const api = {
+  /**
+   * Create a new session or resume an existing session
+   */
+  async createOrResumeSession(sessionId?: string, displayName?: string): Promise<SessionData> {
+    return request<SessionData>('/user/session', {
+      method: 'POST',
+      body: JSON.stringify({
+        session_id: sessionId || undefined,
+        display_name: displayName || undefined,
+      }),
+    });
+  },
+
+  /**
+   * Get paginated recommendation history for current session
+   */
+  async getSessionHistory(page = 1, pageSize = 10): Promise<SessionHistoryResponse> {
+    const sessionId = getSessionId();
+    return request<SessionHistoryResponse>(
+      `/user/session/history?session_id=${sessionId}&page=${page}&page_size=${pageSize}`
+    );
+  },
+
+  /**
+   * List all sessions associated with this browser client ID
+   */
+  async listMySessions(): Promise<ClientSessionItem[]> {
+    return request<ClientSessionItem[]>('/user/sessions');
+  },
   /**
    * Fetch paginated products with optional filters
    */

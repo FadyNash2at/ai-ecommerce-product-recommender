@@ -7,13 +7,13 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import List, Dict, Any, Optional, Tuple, Set
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import select, update, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from google import genai
 from google.genai import types
 
 from app.config import settings
-from app.models import Product, Interaction
+from app.models import Product, Interaction, Session, RecommendationLog
 from app.schemas import RecommendationItem, RecommendationResponse, AIMetadata
 from app.services.collaborative import co_liked_products
 
@@ -239,6 +239,16 @@ class GeminiRecommenderService:
                 summary="Cold-start state: No products have positive signals yet. Displaying top-rated trending items across the catalog.",
             )
             cls._log_ai_event(session_id, "FALLBACK_POPULARITY", metadata.model, latency_ms, [], fallback_items)
+            await cls._record_log(
+                db=db,
+                session_id=session_id,
+                input_product_ids=[],
+                negative_product_ids=disliked_ids,
+                recommendations=fallback_items,
+                source="fallback_popularity",
+                model=metadata.model,
+                latency_ms=latency_ms,
+            )
             return RecommendationResponse(
                 session_id=session_id,
                 recommendations=fallback_items,
@@ -386,6 +396,16 @@ class GeminiRecommenderService:
                 summary=f"Heuristic engine analyzed {len(liked_products)} positive item(s) ({cand_breakdown}). Matched categories ({', '.join(liked_categories)}) and co-like history across {len(candidates)} candidates.",
             )
             cls._log_ai_event(session_id, "FALLBACK_HEURISTIC", metadata.model, latency_ms, user_profile_summary, heuristic_items)
+            await cls._record_log(
+                db=db,
+                session_id=session_id,
+                input_product_ids=liked_ids,
+                negative_product_ids=disliked_ids,
+                recommendations=heuristic_items,
+                source="fallback_heuristic",
+                model=metadata.model,
+                latency_ms=latency_ms,
+            )
             return RecommendationResponse(
                 session_id=session_id,
                 recommendations=heuristic_items,
@@ -420,6 +440,16 @@ class GeminiRecommenderService:
                 summary=f"Gemini analyzed {len(liked_products)} liked product(s) against candidates ({cand_breakdown}) and generated personalized collaborative reasoning.",
             )
             cls._log_ai_event(session_id, "GEMINI", metadata.model, latency_ms, user_profile_summary, ai_recommendations)
+            await cls._record_log(
+                db=db,
+                session_id=session_id,
+                input_product_ids=liked_ids,
+                negative_product_ids=disliked_ids,
+                recommendations=ai_recommendations,
+                source="gemini",
+                model=metadata.model,
+                latency_ms=latency_ms,
+            )
             return RecommendationResponse(
                 session_id=session_id,
                 recommendations=ai_recommendations,
@@ -445,6 +475,16 @@ class GeminiRecommenderService:
             summary=f"Gemini API returned an error ({error_msg}). Engaged fallback heuristic engine ({cand_breakdown}) to guarantee seamless recommendations.",
         )
         cls._log_ai_event(session_id, "FALLBACK_HEURISTIC_AFTER_ERROR", metadata.model, latency_ms, user_profile_summary, heuristic_items)
+        await cls._record_log(
+            db=db,
+            session_id=session_id,
+            input_product_ids=liked_ids,
+            negative_product_ids=disliked_ids,
+            recommendations=heuristic_items,
+            source="fallback_heuristic",
+            model=metadata.model,
+            latency_ms=latency_ms,
+        )
         return RecommendationResponse(
             session_id=session_id,
             recommendations=heuristic_items,
@@ -452,6 +492,53 @@ class GeminiRecommenderService:
             source="fallback_heuristic",
             ai_metadata=metadata,
         )
+
+    @classmethod
+    async def _record_log(
+        cls,
+        db: Optional[AsyncSession],
+        session_id: Optional[str],
+        input_product_ids: List[int],
+        negative_product_ids: List[int],
+        recommendations: List[RecommendationItem],
+        source: str,
+        model: str,
+        latency_ms: int,
+    ):
+        """Asynchronously record a recommendation run in recommendation_logs table without blocking or failing recommendations."""
+        if db is None or source == "empty_catalog" or not recommendations:
+            return
+        try:
+            if session_id:
+                await db.execute(
+                    update(Session)
+                    .where(Session.id == session_id)
+                    .values(last_seen_at=func.now())
+                )
+            items_payload = [
+                {
+                    "id": r.id,
+                    "title": r.title,
+                    "reason": r.reason,
+                    "also_liked_by": getattr(r, "also_liked_by", 0),
+                    "candidate_source": getattr(r, "candidate_source", "content"),
+                }
+                for r in recommendations
+            ]
+            log_entry = RecommendationLog(
+                session_id=session_id,
+                input_product_ids=input_product_ids,
+                negative_product_ids=negative_product_ids,
+                items=items_payload,
+                source=source,
+                model=model,
+                latency_ms=latency_ms,
+            )
+            db.add(log_entry)
+            await db.commit()
+        except Exception as exc:
+            logger.warning(f"Failed to record recommendation log: {exc}")
+            await db.rollback()
 
     @classmethod
     def _log_ai_event(

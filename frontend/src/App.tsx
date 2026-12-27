@@ -58,7 +58,16 @@ export const App: React.FC = () => {
       const data = await api.getUserSession();
       setSessionData(data);
     } catch (err) {
-      console.error('Failed to load session:', err);
+      console.warn('Session not found or error loading session, resuming/creating:', err);
+      try {
+        const currentId = getSessionId();
+        const sess = await api.createOrResumeSession(currentId);
+        setSessionId(sess.id);
+        setSessionIdState(sess.id);
+        setSessionData(sess);
+      } catch (resumeErr) {
+        console.error('Failed to resume session:', resumeErr);
+      }
     }
   }, []);
 
@@ -117,15 +126,31 @@ export const App: React.FC = () => {
     }
   }, [selectedCategory, debouncedSearch, sortBy, page]);
 
-  // Initial load
+  // Initial bootstrap: ensure session exists before loading products and recommendations
   useEffect(() => {
-    loadSession();
-    loadRecommendations(false);
-  }, [loadSession, loadRecommendations]);
+    const bootstrap = async () => {
+      try {
+        const currentId = getSessionId();
+        const sess = await api.createOrResumeSession(currentId);
+        setSessionId(sess.id);
+        setSessionIdState(sess.id);
+        setSessionData(sess);
+      } catch (err) {
+        console.warn('Initial session resume failed, generating fresh session:', err);
+        try {
+          const freshSess = await api.createOrResumeSession();
+          setSessionId(freshSess.id);
+          setSessionIdState(freshSess.id);
+          setSessionData(freshSess);
+        } catch (fallbackErr) {
+          console.error('Fatal session bootstrap error:', fallbackErr);
+        }
+      }
+      await Promise.all([loadProducts(), loadRecommendations(false)]);
+    };
 
-  useEffect(() => {
-    loadProducts();
-  }, [loadProducts]);
+    bootstrap();
+  }, [loadProducts, loadRecommendations]);
 
   // Handlers
   const handleLikeToggle = async (productId: number, newLikedState: boolean) => {
@@ -184,11 +209,24 @@ export const App: React.FC = () => {
   };
 
   const handleSwitchSession = async (newId: string) => {
-    setSessionId(newId);
-    setSessionIdState(newId);
-    await loadSession();
-    await loadProducts();
-    await loadRecommendations();
+    const switched = await api.createOrResumeSession(newId);
+    setSessionId(switched.id);
+    setSessionIdState(switched.id);
+    setSessionData(switched);
+    await Promise.all([loadProducts(), loadRecommendations()]);
+  };
+
+  const handleCreateNewSession = async () => {
+    const newSess = await api.createOrResumeSession();
+    setSessionId(newSess.id);
+    setSessionIdState(newSess.id);
+    setSessionData(newSess);
+    await Promise.all([loadProducts(), loadRecommendations()]);
+  };
+
+  const handleUpdateDisplayName = async (name: string) => {
+    const updated = await api.createOrResumeSession(sessionId, name);
+    setSessionData(updated);
   };
 
   const scrollToRecommendations = () => {
@@ -207,6 +245,7 @@ export const App: React.FC = () => {
       <Navbar
         likedCount={sessionData?.liked_products.length ?? 0}
         sessionId={sessionId}
+        displayName={sessionData?.display_name}
         onOpenSessionDrawer={() => setIsDrawerOpen(true)}
         onScrollToRecommendations={scrollToRecommendations}
         searchQuery={searchQuery}
@@ -295,6 +334,8 @@ export const App: React.FC = () => {
         onResetSession={handleResetSession}
         onSwitchSession={handleSwitchSession}
         onUnlikeProduct={handleUnlikeInDrawer}
+        onCreateNewSession={handleCreateNewSession}
+        onUpdateDisplayName={handleUpdateDisplayName}
         onProductClick={(p) => setSelectedProduct(p)}
       />
 

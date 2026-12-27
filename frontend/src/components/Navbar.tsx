@@ -4,6 +4,7 @@ import { Sparkles, Heart, Key, ShoppingBag, Search } from 'lucide-react';
 interface NavbarProps {
   likedCount: number;
   sessionId: string;
+  displayName?: string | null;
   onOpenSessionDrawer: () => void;
   onScrollToRecommendations: () => void;
   searchQuery: string;
@@ -13,12 +14,13 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({
   likedCount,
   sessionId,
+  displayName,
   onOpenSessionDrawer,
   onScrollToRecommendations,
   searchQuery,
   onSearchChange,
 }) => {
-  const shortSession = sessionId ? `${sessionId.slice(0, 8)}...` : 'Loading...';
+  const displayLabel = displayName || (sessionId ? `${sessionId.slice(0, 8)}...` : 'Loading...');
 
   return (
     <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200 transition-all">
@@ -94,7 +96,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           >
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
             <Key className="w-3.5 h-3.5 text-slate-500" />
-            <span className="font-mono text-[11px]">{shortSession}</span>
+            <span className="font-mono text-[11px] max-w-[120px] truncate">{displayLabel}</span>
           </button>
         </div>
       </div>

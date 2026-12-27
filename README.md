@@ -220,8 +220,18 @@ All endpoints are prefixed with `/api`. Interactive documentation and testing ar
 | `POST`| `/api/products/rate` | Rate 1-5 stars or clear rating (`score: null`) | `{ "session_id": "uuid", "product_id": 1, "score": 4 }` | `InteractionOut` |
 | `GET` | `/api/recommendations` | Fetch AI recommendations | `session_id`, `limit=4` | `RecommendationResponse` |
 | `POST`| `/api/recommendations` | Recommendations (stateless or session-based) | `{"product_ids": [1, 3, 7]}` and/or `{"session_id": "uuid"}`, `limit=4` (1-10) | `RecommendationResponse` |
-| `GET` | `/api/user/session` | Inspect current session, liked & rated items | `session_id` | `SessionOut` |
-| `POST`| `/api/user/session/reset`| Reset all likes and ratings for a session | `session_id` | `SessionOut` |
+| `POST`| `/api/user/session` | Create new session or resume existing | `{ "session_id": "uuid", "display_name": "..." }`, `X-Client-ID` | `SessionOut` |
+| `GET` | `/api/user/session` | Inspect current session (read-only, 404 if unknown) | `session_id` | `SessionOut` |
+| `GET` | `/api/user/session/history` | Paginated recommendation history log | `session_id`, `page=1`, `page_size=10` (max 50) | `SessionHistoryResponse` |
+| `GET` | `/api/user/sessions` | List all sessions for calling browser client | Header: `X-Client-ID` (required) | `List[ClientSessionItem]` |
+| `POST`| `/api/user/session/reset`| Reset all likes, ratings, and AI history for a session | `session_id` | `SessionOut` |
+
+### Session Management & Recommendation History Model
+- **Anonymous Session & Client Architecture**: The application operates without requiring traditional user authentication. Each browser instance generates and persists an anonymous client UUID (`novacommerce_client_id`) in `localStorage` and sends it via the `X-Client-ID` header. Active user sessions are tracked via UUID (`gemini_ecommerce_session_id`).
+- **Session Resumption & Labeling**: `POST /api/user/session` allows creating fresh sessions, binding sessions to the browser client, and assigning human-readable `display_name` labels (e.g. *"Gaming Desk Setup"* or *"Home Barista"*).
+- **Read-Only Session Inspection**: `GET /api/user/session` strictly retrieves session state and returns HTTP 404 if the session ID does not exist in PostgreSQL.
+- **Recommendation History Logging**: Every successful recommendation run (both session-based and stateless) is saved to the `recommendation_logs` table with metadata (model, latency, source, input product IDs, and generated recommendations with their AI reasons). Users can review their past recommendation runs directly in the Session Manager drawer.
+- **Synthetic Demo Session Protection**: Seeded persona sessions have `is_synthetic=True`. Writes (`/products/like`, `/products/rate`), resets, and resume operations targeting synthetic sessions are rejected with **HTTP 403 Forbidden** to protect baseline collaborative co-engagement patterns.
 
 ### Stateless Recommendations Example (Brief's Contract)
 The recommendation engine accepts stateless payloads specifying explicit liked product IDs (`product_ids: [1, 3, 7]`) without requiring an active browser session:
@@ -314,6 +324,8 @@ python -m pytest tests/test_api.py -v
 2. **Multi-Item Carts & Purchases**: Currently focused on Likes and 1-5 Star Ratings as interaction signals. Future versions can incorporate "Add to Cart" and "Purchased" signals into user profiles.
 3. **Session Expiry**: Sessions are persistent indefinitely in the database; in enterprise production, a background cron job could archive sessions older than 90 days.
 4. **Synthetic Baseline Data**: Collaborative recommendations are partly based on seeded synthetic user persona behaviour to establish initial co-engagement density.
+5. **Session Security**: As the application uses an anonymous, passwordless session model, anyone possessing a session UUID can view or resume that session. Production deployments requiring multi-tenant privacy should layer OAuth2/JWT authentication.
+6. **Client Storage Dependency**: A browser's active session list is linked to its client UUID stored in `localStorage`. Clearing browser cache/storage resets the local client UUID and its associated session list (though individual sessions remain stored in PostgreSQL).
 
 ---
 
