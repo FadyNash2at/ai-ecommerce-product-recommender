@@ -2,6 +2,7 @@ import type {
   PaginatedProducts,
   RecommendationResponse,
   SessionData,
+  AlsoLikedResponse,
 } from '../types';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL
@@ -139,6 +140,14 @@ export const api = {
         score: score ?? null,
       }),
     });
+  },
+
+  /**
+   * Get products frequently co-liked with the given product
+   */
+  async getAlsoLiked(productId: number, limit = 4): Promise<AlsoLikedResponse> {
+    const sessionId = getSessionId();
+    return request<AlsoLikedResponse>(`/products/${productId}/also-liked?limit=${limit}&session_id=${sessionId}`);
   },
 
   /**

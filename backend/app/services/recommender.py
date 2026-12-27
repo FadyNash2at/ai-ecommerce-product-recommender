@@ -2,8 +2,9 @@ import asyncio
 import json
 import logging
 import time
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import List, Dict, Any, Optional, Tuple
+from typing import List, Dict, Any, Optional, Tuple, Set
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,11 +14,38 @@ from google.genai import types
 from app.config import settings
 from app.models import Product, Interaction
 from app.schemas import RecommendationItem, RecommendationResponse, AIMetadata
+from app.services.collaborative import co_liked_products
 
 logger = logging.getLogger("recommender")
 logging.basicConfig(level=logging.INFO)
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+
+@dataclass
+class CandidateItem:
+    product: Product
+    also_liked_by: int = 0
+    because_you_liked: List[int] = field(default_factory=list)
+    candidate_source: str = "content"
+
+
+def _extract_cand_info(c: Any) -> Tuple[Product, int, List[int], str]:
+    if isinstance(c, CandidateItem):
+        return c.product, c.also_liked_by, c.because_you_liked, c.candidate_source
+    if hasattr(c, "product") and isinstance(c.product, Product):
+        return (
+            c.product,
+            getattr(c, "also_liked_by", 0),
+            getattr(c, "because_you_liked", []),
+            getattr(c, "candidate_source", "content"),
+        )
+    return (
+        c,
+        getattr(c, "also_liked_by", 0),
+        getattr(c, "because_you_liked", []),
+        getattr(c, "candidate_source", "content"),
+    )
 
 # Structured Output Schemas for Gemini SDK
 class GeminiRec(BaseModel):
@@ -100,37 +128,35 @@ class GeminiRecommenderService:
             for inter, prod in liked_rows[:8]
         ]
 
-        # 2. Fetch candidate products (excluding both positive and negative products)
-        cand_stmt = select(Product)
-        if exclude_ids:
-            cand_stmt = cand_stmt.where(Product.id.not_in(exclude_ids))
-        cand_stmt = cand_stmt.order_by(Product.rating_count.desc())
-
-        cand_res = await db.execute(cand_stmt)
-        candidates = cand_res.scalars().all()
-
-        # Handle edge case: no candidates left
-        if not candidates:
-            latency_ms = int((time.perf_counter() - start_time) * 1000)
-            return RecommendationResponse(
-                session_id=session_id,
-                recommendations=[],
-                based_on_product_ids=liked_ids,
-                source="empty_catalog",
-                ai_metadata=AIMetadata(
-                    model="Catalog Exhausted",
-                    source="empty_catalog",
-                    status="no_candidates",
-                    latency_ms=latency_ms,
-                    generated_at=datetime.now(timezone.utc).isoformat(),
-                    user_profile=user_profile_summary,
-                    candidate_count=0,
-                    summary="All catalog products have already been liked or excluded in this session.",
-                ),
-            )
-
-        # 3. Cold Start check: User has no positive signals yet
+        # 2. Cold Start check: User has no positive signals yet
         if not liked_products:
+            cand_stmt = select(Product)
+            if disliked_ids:
+                cand_stmt = cand_stmt.where(Product.id.not_in(disliked_ids))
+            cand_stmt = cand_stmt.order_by(Product.rating_count.desc())
+
+            cand_res = await db.execute(cand_stmt)
+            candidates = cand_res.scalars().all()
+
+            if not candidates:
+                latency_ms = int((time.perf_counter() - start_time) * 1000)
+                return RecommendationResponse(
+                    session_id=session_id,
+                    recommendations=[],
+                    based_on_product_ids=liked_ids,
+                    source="empty_catalog",
+                    ai_metadata=AIMetadata(
+                        model="Catalog Exhausted",
+                        source="empty_catalog",
+                        status="no_candidates",
+                        latency_ms=latency_ms,
+                        generated_at=datetime.now(timezone.utc).isoformat(),
+                        user_profile=user_profile_summary,
+                        candidate_count=0,
+                        summary="All catalog products have already been liked or excluded in this session.",
+                    ),
+                )
+
             latency_ms = int((time.perf_counter() - start_time) * 1000)
             fallback_items = cls._build_cold_start_recommendations(candidates, limit)
             metadata = AIMetadata(
@@ -164,6 +190,99 @@ class GeminiRecommenderService:
                 ai_metadata=metadata,
             )
 
+        # 3. Candidate Generation for engaged users: Collaborative + Content
+        # 3.1 Collaborative candidates via co-likes
+        co_results = await co_liked_products(
+            db=db,
+            seed_product_ids=liked_ids,
+            exclude_session_id=session_id,
+            exclude_product_ids=set(exclude_ids),
+            limit=15,
+        )
+
+        co_candidates: List[CandidateItem] = []
+        co_pids = [item["product_id"] for item in co_results]
+        if co_pids:
+            p_stmt = select(Product).where(Product.id.in_(co_pids))
+            p_res = await db.execute(p_stmt)
+            p_map = {p.id: p for p in p_res.scalars().all()}
+            for item in co_results:
+                pid = item["product_id"]
+                if pid in p_map:
+                    co_candidates.append(
+                        CandidateItem(
+                            product=p_map[pid],
+                            also_liked_by=item["also_liked_by"],
+                            because_you_liked=item["because_you_liked"],
+                            candidate_source="collaborative",
+                        )
+                    )
+
+        # 3.2 Content-based candidates to fill up to 20
+        needed = 20 - len(co_candidates)
+        chosen_ids = set(exclude_ids) | {c.product.id for c in co_candidates}
+        content_candidates: List[CandidateItem] = []
+
+        if needed > 0:
+            content_stmt = select(Product)
+            if chosen_ids:
+                content_stmt = content_stmt.where(Product.id.not_in(chosen_ids))
+            content_res = await db.execute(content_stmt)
+            all_content_pool = content_res.scalars().all()
+
+            liked_categories = {p.category for p in liked_products}
+            liked_tags = set()
+            for p in liked_products:
+                if p.tags:
+                    liked_tags.update(t.lower() for t in p.tags)
+
+            scored_pool = []
+            for p in all_content_pool:
+                score = 0.0
+                if p.category in liked_categories:
+                    score += 3.0
+                p_tags = set(t.lower() for t in (p.tags or []))
+                score += len(liked_tags.intersection(p_tags)) * 1.5
+                score += (p.rating or 4.0) * 0.2
+                scored_pool.append((score, p))
+
+            scored_pool.sort(key=lambda x: (x[0], x[1].rating_count or 0), reverse=True)
+            for _, p in scored_pool[:needed]:
+                content_candidates.append(
+                    CandidateItem(
+                        product=p,
+                        also_liked_by=0,
+                        because_you_liked=[],
+                        candidate_source="content",
+                    )
+                )
+
+        candidates: List[CandidateItem] = co_candidates + content_candidates
+
+        # Handle edge case: no candidates left
+        if not candidates:
+            latency_ms = int((time.perf_counter() - start_time) * 1000)
+            return RecommendationResponse(
+                session_id=session_id,
+                recommendations=[],
+                based_on_product_ids=liked_ids,
+                source="empty_catalog",
+                ai_metadata=AIMetadata(
+                    model="Catalog Exhausted",
+                    source="empty_catalog",
+                    status="no_candidates",
+                    latency_ms=latency_ms,
+                    generated_at=datetime.now(timezone.utc).isoformat(),
+                    user_profile=user_profile_summary,
+                    candidate_count=0,
+                    summary="All catalog products have already been liked or excluded in this session.",
+                ),
+            )
+
+        collab_count = len(co_candidates)
+        content_count = len(content_candidates)
+        cand_breakdown = f"{collab_count} collaborative + {content_count} content candidates analyzed"
+
         # 4. Check if Gemini API Key is configured
         api_key = settings.GEMINI_API_KEY.strip() if settings.GEMINI_API_KEY else None
         if not api_key:
@@ -181,25 +300,33 @@ class GeminiRecommenderService:
                 user_profile=user_profile_summary,
                 candidate_count=len(candidates),
                 prompt_used=(
-                    "Content-Based Similarity Matcher (Heuristic fallback):\n"
+                    "Collaborative + Content Similarity Matcher (Heuristic fallback):\n"
                     f"1. Target Categories: {', '.join(liked_categories)}\n"
-                    "2. Scoring Formula: Category Match (+3.0 pts) + Tag Overlap (+1.5 pts/tag) + Rating Weight (+0.2 * rating)\n"
-                    f"3. Ingested Liked IDs: {liked_ids}"
+                    "2. Scoring Formula: Co-like Boost (+1.5 * min(also_liked_by, 4)) + Category Match (+3.0) + Tag Overlap (+1.5/tag)\n"
+                    f"3. Ingested Liked IDs: {liked_ids}\n"
+                    f"4. Candidate Breakdown: {cand_breakdown}"
                 ),
                 raw_response=json.dumps(
                     {
                         "engine": "heuristic_similarity",
                         "status": "success",
-                        "note": "GEMINI_API_KEY is empty. Using deterministic content-based recommender.",
+                        "note": "GEMINI_API_KEY is empty. Using deterministic collaborative & content-based recommender.",
                         "analyzed_categories": liked_categories,
+                        "candidates_breakdown": cand_breakdown,
                         "recommendations": [
-                            {"id": r.id, "title": r.title, "reason": r.reason}
+                            {
+                                "id": r.id,
+                                "title": r.title,
+                                "reason": r.reason,
+                                "also_liked_by": r.also_liked_by,
+                                "candidate_source": r.candidate_source,
+                            }
                             for r in heuristic_items
                         ],
                     },
                     indent=2,
                 ),
-                summary=f"Heuristic engine analyzed {len(liked_products)} positive item(s). Matched categories ({', '.join(liked_categories)}) and overlapping tags across {len(candidates)} candidates.",
+                summary=f"Heuristic engine analyzed {len(liked_products)} positive item(s) ({cand_breakdown}). Matched categories ({', '.join(liked_categories)}) and co-like history across {len(candidates)} candidates.",
             )
             cls._log_ai_event(session_id, "FALLBACK_HEURISTIC", metadata.model, latency_ms, user_profile_summary, heuristic_items)
             return RecommendationResponse(
@@ -233,7 +360,7 @@ class GeminiRecommenderService:
                 candidate_count=min(len(candidates), 20),
                 prompt_used=prompt_used,
                 raw_response=raw_text,
-                summary=f"Gemini analyzed {len(liked_products)} liked product(s) against catalog candidates and generated tailored personalized reasoning.",
+                summary=f"Gemini analyzed {len(liked_products)} liked product(s) against candidates ({cand_breakdown}) and generated personalized collaborative reasoning.",
             )
             cls._log_ai_event(session_id, "GEMINI", metadata.model, latency_ms, user_profile_summary, ai_recommendations)
             return RecommendationResponse(
@@ -258,7 +385,7 @@ class GeminiRecommenderService:
             candidate_count=len(candidates),
             prompt_used=prompt_used,
             raw_response=raw_text or json.dumps({"error": error_msg or "Unknown API error"}, indent=2),
-            summary=f"Gemini API returned an error ({error_msg}). Engaged fallback heuristic engine to guarantee seamless recommendations.",
+            summary=f"Gemini API returned an error ({error_msg}). Engaged fallback heuristic engine ({cand_breakdown}) to guarantee seamless recommendations.",
         )
         cls._log_ai_event(session_id, "FALLBACK_HEURISTIC_AFTER_ERROR", metadata.model, latency_ms, user_profile_summary, heuristic_items)
         return RecommendationResponse(
@@ -301,11 +428,16 @@ class GeminiRecommenderService:
 
     @classmethod
     def _build_cold_start_recommendations(
-        cls, candidates: List[Product], limit: int
+        cls, candidates: List[Any], limit: int
     ) -> List[RecommendationItem]:
         """Cold-start strategy: return highest rated trending products."""
+        unwrapped = []
+        for c in candidates:
+            p, also_liked_by, because_you_liked, candidate_source = _extract_cand_info(c)
+            unwrapped.append(p)
+
         top_candidates = sorted(
-            candidates, key=lambda p: (p.rating or 0, p.rating_count or 0), reverse=True
+            unwrapped, key=lambda p: (p.rating or 0, p.rating_count or 0), reverse=True
         )[:limit]
 
         recs = []
@@ -324,6 +456,9 @@ class GeminiRecommenderService:
                     specs=getattr(p, "specs", {}) or {},
                     reason=f"Popular favorite in {p.category} with {p.rating}★ rating",
                     confidence=0.85,
+                    also_liked_by=0,
+                    because_you_liked=[],
+                    candidate_source="content",
                 )
             )
         return recs
@@ -332,12 +467,13 @@ class GeminiRecommenderService:
     def _build_heuristic_recommendations(
         cls,
         liked_products: List[Product],
-        candidates: List[Product],
+        candidates: List[Any],
         limit: int,
         disliked_products: Optional[List[Product]] = None,
     ) -> List[RecommendationItem]:
         """
-        Content-based heuristic recommender: matches categories & tags of liked items,
+        Content & collaborative heuristic recommender: incorporates peer co-like evidence
+        (+1.5 * min(also_liked_by, 4)), matches categories & tags of liked items,
         while penalising items matching disliked categories or tags.
         """
         liked_categories = {p.category for p in liked_products}
@@ -352,46 +488,62 @@ class GeminiRecommenderService:
             if p.tags:
                 disliked_tags.update(t.lower() for t in p.tags)
 
+        seed_id_to_title = {p.id: p.title for p in liked_products}
+
         scored_candidates = []
         for c in candidates:
+            prod, also_liked_by, because_you_liked, candidate_source = _extract_cand_info(c)
             score = 0.0
             reasons = []
 
+            # Collaborative co-like boost
+            if also_liked_by > 0:
+                score += 1.5 * min(also_liked_by, 4)
+
             # Category match
-            if c.category in liked_categories:
+            if prod.category in liked_categories:
                 score += 3.0
-                reasons.append(f"matches your interest in {c.category}")
+                reasons.append(f"matches your interest in {prod.category}")
 
             # Tag overlap
-            c_tags = set(t.lower() for t in (c.tags or []))
+            c_tags = set(t.lower() for t in (prod.tags or []))
             overlap = liked_tags.intersection(c_tags)
             if overlap:
                 score += len(overlap) * 1.5
                 reasons.append(f"shares tags: {', '.join(list(overlap)[:2])}")
 
             # Rating boost
-            score += (c.rating or 4.0) * 0.2
+            score += (prod.rating or 4.0) * 0.2
 
             # Disliked penalties (-2.0 for shared category, -1.0 per shared tag)
-            if c.category in disliked_categories:
+            if prod.category in disliked_categories:
                 score -= 2.0
             disliked_overlap = disliked_tags.intersection(c_tags)
             if disliked_overlap:
                 score -= len(disliked_overlap) * 1.0
 
-            reason_str = (
-                f"Recommended because it {', and '.join(reasons)}"
-                if reasons
-                else f"Trending pick in {c.category} that pairs well with your selections"
-            )
+            # Explanation reason generation
+            if also_liked_by > 0:
+                first_seed_id = because_you_liked[0] if because_you_liked else None
+                first_title = seed_id_to_title.get(first_seed_id)
+                if first_title:
+                    reason_str = f"Users who liked {first_title} also liked this"
+                else:
+                    reason_str = f"Shoppers who share your tastes frequently co-liked this"
+            elif reasons:
+                reason_str = f"Recommended because it {', and '.join(reasons)}"
+            else:
+                reason_str = f"Trending pick in {prod.category} that pairs well with your selections"
 
-            scored_candidates.append((score, c, reason_str))
+            scored_candidates.append(
+                (score, prod, reason_str, also_liked_by, because_you_liked, candidate_source)
+            )
 
         scored_candidates.sort(key=lambda x: x[0], reverse=True)
         top_picks = scored_candidates[:limit]
 
         recs = []
-        for score, p, reason in top_picks:
+        for score, p, reason, also_liked_by, because_you_liked, candidate_source in top_picks:
             recs.append(
                 RecommendationItem(
                     id=p.id,
@@ -406,6 +558,9 @@ class GeminiRecommenderService:
                     specs=getattr(p, "specs", {}) or {},
                     reason=reason,
                     confidence=min(0.92, max(0.50, 0.70 + (score * 0.03))),
+                    also_liked_by=also_liked_by,
+                    because_you_liked=because_you_liked,
+                    candidate_source=candidate_source,
                 )
             )
         return recs
@@ -416,7 +571,7 @@ class GeminiRecommenderService:
         api_key: str,
         model_name: str,
         liked_rows: List[Any],
-        candidates: List[Product],
+        candidates: List[Any],
         limit: int,
         disliked_rows: Optional[List[Any]] = None,
     ) -> Tuple[Optional[List[RecommendationItem]], Optional[str], str, Optional[str]]:
@@ -426,6 +581,7 @@ class GeminiRecommenderService:
         """
         # Prepare concise profiles including user star ratings
         user_profile = []
+        seed_id_to_title = {}
         for inter, p in liked_rows[:8]:
             profile_entry: Dict[str, Any] = {
                 "id": p.id,
@@ -436,6 +592,7 @@ class GeminiRecommenderService:
             if getattr(inter, "rating", None):
                 profile_entry["user_rating_stars"] = inter.rating
             user_profile.append(profile_entry)
+            seed_id_to_title[p.id] = p.title
 
         disliked_profile = []
         for inter, p in (disliked_rows or [])[:8]:
@@ -448,16 +605,25 @@ class GeminiRecommenderService:
             }
             disliked_profile.append(disliked_entry)
 
-        candidate_catalog = [
-            {
-                "id": c.id,
-                "title": c.title,
-                "category": c.category,
-                "price": float(c.price),
-                "tags": c.tags or [],
-            }
-            for c in candidates[:20]  # Bound candidate set for optimal latency
-        ]
+        candidate_map = {}
+        candidate_catalog = []
+        for c in candidates[:20]:  # Bound candidate set for optimal latency
+            prod, also_liked_by, because_you_liked, candidate_source = _extract_cand_info(c)
+            candidate_map[prod.id] = (prod, also_liked_by, because_you_liked, candidate_source)
+            because_titles = [
+                seed_id_to_title[sid] for sid in because_you_liked if sid in seed_id_to_title
+            ]
+            candidate_catalog.append(
+                {
+                    "id": prod.id,
+                    "title": prod.title,
+                    "category": prod.category,
+                    "price": float(prod.price),
+                    "tags": prod.tags or [],
+                    "also_liked_by": also_liked_by,
+                    "because_you_liked": because_titles,
+                }
+            )
 
         prompt = f"""You are an expert e-commerce personalization and product recommendation AI.
 Analyze the user's liked products and ratings, take into account any disliked items to avoid, then select the top {limit} best matching items from the Candidate Catalog.
@@ -475,8 +641,10 @@ CRITICAL RULES:
 1. ONLY recommend products that exist in the Candidate Catalog. Use their EXACT 'id'.
 2. DO NOT hallucinate, invent, or modify IDs or titles.
 3. Avoid products very similar to disliked items unless strongly supported by liked items.
-4. For each recommendation, provide an engaging, concise 'reason' (1 clear sentence) explaining WHY it complements the user's tastes (e.g. "Pairs perfectly with your noise-cancelling headphones for an immersive audio experience.").
-5. Return a JSON object with a single key 'recommendations' containing an array of objects.
+4. Prefer candidates with strong also_liked_by evidence when they fit the user's taste.
+5. When also_liked_by > 0, the reason should reference it, e.g. 'Shoppers who liked <title> also liked this...'.
+6. For each recommendation, provide an engaging, concise 'reason' (1 clear sentence) explaining WHY it complements the user's tastes.
+7. Return a JSON object with a single key 'recommendations' containing an array of objects.
 
 JSON Schema:
 {{
@@ -521,7 +689,6 @@ JSON Schema:
                 return None, raw_text, prompt, "Empty recommendations list from Gemini model"
 
             recs_list = parsed_data.recommendations
-            candidate_map = {c.id: c for c in candidates}
             results: List[RecommendationItem] = []
             seen_ids = set()
 
@@ -530,7 +697,7 @@ JSON Schema:
                 reason = item.reason or "Recommended based on your recent product likes"
                 if p_id in candidate_map and p_id not in seen_ids and len(results) < limit:
                     seen_ids.add(p_id)
-                    prod = candidate_map[p_id]
+                    prod, also_liked_by, because_you_liked, candidate_source = candidate_map[p_id]
                     results.append(
                         RecommendationItem(
                             id=prod.id,
@@ -545,6 +712,9 @@ JSON Schema:
                             specs=getattr(prod, "specs", {}) or {},
                             reason=reason,
                             confidence=0.96,
+                            also_liked_by=also_liked_by,
+                            because_you_liked=because_you_liked,
+                            candidate_source=candidate_source,
                         )
                     )
 

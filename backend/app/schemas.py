@@ -33,6 +33,16 @@ class ProductOut(ProductBase):
     model_config = ConfigDict(from_attributes=True)
 
 
+class AlsoLikedProductOut(ProductOut):
+    also_liked_by: int = 0
+
+
+class AlsoLikedResponse(BaseModel):
+    product_id: int
+    source: str = Field(..., description="'collaborative' or 'category_fallback'")
+    items: List[AlsoLikedProductOut]
+
+
 class PaginatedProductsResponse(BaseModel):
     items: List[ProductOut]
     total: int
@@ -123,6 +133,9 @@ class RecommendationItem(BaseModel):
     specs: Optional[dict] = Field(default_factory=dict)
     reason: str = Field(..., description="AI generated explanation badge")
     confidence: Optional[float] = Field(default=0.95, ge=0.0, le=1.0)
+    also_liked_by: int = 0
+    because_you_liked: List[int] = Field(default_factory=list)
+    candidate_source: str = "content"
 
 
 class AIMetadata(BaseModel):

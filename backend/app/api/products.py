@@ -7,7 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_optional_session_id
 from app.database import get_db
 from app.models import Product, Interaction
-from app.schemas import PaginatedProductsResponse, ProductOut
+from app.schemas import (
+    PaginatedProductsResponse,
+    ProductOut,
+    AlsoLikedResponse,
+    AlsoLikedProductOut,
+)
+from app.services.collaborative import also_liked_for_product
 
 router = APIRouter(prefix="/products", tags=["Products"])
 
@@ -108,6 +114,96 @@ async def list_products(
         page_size=page_size,
         total_pages=max(1, math.ceil(total / page_size)),
         categories=all_categories,
+    )
+
+
+@router.get("/{product_id}/also-liked", response_model=AlsoLikedResponse)
+async def get_also_liked_products(
+    product_id: int,
+    limit: int = Query(4, ge=1, le=12, description="Number of co-liked items to return (1-12)"),
+    session_id: Optional[str] = Depends(get_optional_session_id),
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Retrieve products that other users frequently co-liked with the given product.
+    Falls back to top-rated items in the same category if co-like data is insufficient.
+    """
+    # 1. Verify target product exists
+    target_stmt = select(Product).where(Product.id == product_id)
+    target_res = await db.execute(target_stmt)
+    target_prod = target_res.scalar_one_or_none()
+    if not target_prod:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Product with id {product_id} not found",
+        )
+
+    # 2. Query co-liked items
+    co_liked = await also_liked_for_product(
+        db=db,
+        product_id=product_id,
+        exclude_session_id=session_id,
+        limit=limit,
+    )
+
+    items: List[AlsoLikedProductOut] = []
+    co_pids = [c["product_id"] for c in co_liked]
+    co_map = {c["product_id"]: c["also_liked_by"] for c in co_liked}
+
+    fetched_products: List[Product] = []
+    if co_pids:
+        p_stmt = select(Product).where(Product.id.in_(co_pids))
+        p_res = await db.execute(p_stmt)
+        p_dict = {p.id: p for p in p_res.scalars().all()}
+        for pid in co_pids:
+            if pid in p_dict:
+                fetched_products.append(p_dict[pid])
+
+    # 3. If fewer than limit, fill with top-rated products from the same category
+    needed = limit - len(fetched_products)
+    fallback_products: List[Product] = []
+    if needed > 0:
+        exclude_from_fb = set(co_pids) | {product_id}
+        fb_stmt = (
+            select(Product)
+            .where(
+                Product.category == target_prod.category,
+                Product.id.not_in(exclude_from_fb),
+            )
+            .order_by(Product.rating.desc(), Product.rating_count.desc(), Product.id.asc())
+            .limit(needed)
+        )
+        fb_res = await db.execute(fb_stmt)
+        fallback_products = list(fb_res.scalars().all())
+
+    all_products = fetched_products + fallback_products
+    source = "collaborative" if fetched_products else "category_fallback"
+
+    # 4. Ingest caller's interaction states
+    liked_map = {}
+    rating_map = {}
+    if session_id and all_products:
+        p_ids = [p.id for p in all_products]
+        inter_stmt = select(Interaction).where(
+            Interaction.session_id == session_id,
+            Interaction.product_id.in_(p_ids),
+        )
+        inter_res = await db.execute(inter_stmt)
+        for inter in inter_res.scalars().all():
+            liked_map[inter.product_id] = inter.is_liked
+            rating_map[inter.product_id] = inter.rating
+
+    for p in all_products:
+        p_out = AlsoLikedProductOut.model_validate(p)
+        p_out.is_liked = liked_map.get(p.id, False)
+        p_out.user_rating = rating_map.get(p.id, None)
+        p_out.also_liked_by = co_map.get(p.id, 0)
+        items.append(p_out)
+
+    return AlsoLikedResponse(
+        product_id=product_id,
+        source=source,
+        items=items,
     )
 
 

@@ -27,6 +27,19 @@ export interface RecommendationItem {
   specs?: Record<string, string>;
   reason: string;
   confidence?: number;
+  also_liked_by?: number;
+  because_you_liked?: number[];
+  candidate_source?: string;
+}
+
+export interface AlsoLikedProduct extends Product {
+  also_liked_by: number;
+}
+
+export interface AlsoLikedResponse {
+  product_id: number;
+  source: 'collaborative' | 'category_fallback';
+  items: AlsoLikedProduct[];
 }
 
 export interface AIMetadata {

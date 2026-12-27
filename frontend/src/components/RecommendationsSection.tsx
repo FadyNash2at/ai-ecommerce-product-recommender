@@ -173,6 +173,15 @@ export const RecommendationsSection: React.FC<RecommendationsSectionProps> = ({
                       </span>
                     </div>
 
+                    {/* Collaborative Co-Shoppers Badge */}
+                    {item.also_liked_by && item.also_liked_by > 0 ? (
+                      <div className="mb-2">
+                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 border border-purple-400/30">
+                          👥 {item.also_liked_by} shopper{item.also_liked_by > 1 ? 's' : ''}
+                        </span>
+                      </div>
+                    ) : null}
+
                     {/* AI Explanation Badge */}
                     <div className="bg-purple-950/60 border border-purple-500/30 rounded-xl p-2.5 mb-3">
                       <div className="flex items-start gap-1.5">

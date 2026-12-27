@@ -215,6 +215,7 @@ All endpoints are prefixed with `/api`. Interactive documentation and testing ar
 | `GET` | `/api/products` | Paginated catalog with like state | `category`, `search`, `sort_by`, `page`, `page_size`, `session_id` | `PaginatedProductsResponse` |
 | `GET` | `/api/products/categories`| List all unique categories | None | `["Beauty & Wellness", "Electronics", ...]` |
 | `GET` | `/api/products/{id}` | Single product details | `session_id` | `ProductOut` |
+| `GET` | `/api/products/{id}/also-liked` | Frequently co-liked products ("Users who liked this also liked") | `limit=4` (1-12), `session_id` | `AlsoLikedResponse` |
 | `POST`| `/api/products/like` | Like or unlike a product in session (rating field deprecated) | `{ "session_id": "uuid", "product_id": 1, "is_liked": true }` | `InteractionOut` |
 | `POST`| `/api/products/rate` | Rate 1-5 stars or clear rating (`score: null`) | `{ "session_id": "uuid", "product_id": 1, "score": 4 }` | `InteractionOut` |
 | `GET` | `/api/recommendations` | Fetch AI recommendations | `session_id`, `limit=4` | `RecommendationResponse` |
@@ -231,29 +232,33 @@ Likes and ratings are treated as independent behavioral signals:
 
 ---
 
-## 6. AI Recommendation Engine Details
+## 7. AI Recommendation Engine & Candidate Pipeline
 
-### Grounded Prompting Strategy
-When generating suggestions, the backend queries the database for:
-1. The user's recently liked and rated products.
-2. An unliked candidate pool of products.
+### Hybrid Candidate Generation Architecture
+Recommendations follow a multi-stage hybrid retrieval and re-ranking pipeline combining collaborative co-engagement intelligence with content-based matching:
 
-Calls are executed using the official `google-genai` SDK with strict Pydantic response schemas (`GeminiRecList`) and `response_mime_type="application/json"`. The API key is securely passed in client headers and never exposed in raw REST request URLs or log traces. The structured response enforces:
-```json
-{
-  "recommendations": [
-    {
-      "id": 3,
-      "reason": "Pairs well with your AuraSound Headphones for a clean, productive desk setup."
-    }
-  ]
-}
+```mermaid
+graph TD
+    UserLikes[User Ingested Positive Profile<br/>Likes & Ratings >= 4] --> CollabEngine[Collaborative Engine<br/>Co-Likes across Peer Sessions]
+    UserLikes --> ContentEngine[Content Engine<br/>Category Match & Tag Overlap]
+    CollabEngine -->|Up to 15 Candidates| Pool[Bounded Candidate Pool<br/>Max 20 Items Total]
+    ContentEngine -->|Fills Remaining Slots| Pool
+    Pool --> GeminiRanker[Gemini Studio Re-Ranker<br/>Model: gemini-3.5-flash-lite]
+    GeminiRanker -->|Strict Schema Validation| Validated[Personalized Recommendations<br/>1-Sentence Badges & Co-Like Evidence]
+    Pool -.->|Offline / No API Key| HeuristicFallback[Heuristic Fallback Engine<br/>Co-Like Boost +1.5*min(N,4)]
+    HeuristicFallback --> Validated
 ```
-The response is verified against the database candidate map. Any invalid ID is discarded, guaranteeing **100% catalog integrity**.
+
+### Pipeline Execution Stages
+1. **Collaborative Co-Like Retrieval**: Peer sessions sharing positive interactions with the user's positive items are queried. Co-liked products are ranked by `also_liked_by` (distinct peer count) and mapped to `because_you_liked` seed items (up to 15 items).
+2. **Content-Based Slot Filling**: If collaborative items are fewer than 20, the candidate pool is filled with products sharing categories and tags with the user's taste profile, ranked by catalog popularity and rating.
+3. **Grounded LLM Reasoning**: The 20 bounded candidates are formatted with their `also_liked_by` metrics and `because_you_liked` seed titles. Gemini re-ranks candidates and generates concise, explainable reasoning badges (e.g. *"Shoppers who liked AuraSound ANC Wireless Headphones also liked this..."*).
+4. **Zero-Hallucination Guardrails**: Model responses are strictly parsed via Pydantic (`GeminiRecList`). Every suggested ID must exist in the candidate map; fabricated or unlisted IDs are discarded.
+5. **Deterministic Heuristic Fallback**: If no Gemini API key is configured or an external network error occurs, the system scores candidates deterministically (`Co-like Boost +1.5*min(also_liked_by, 4)` + `Category Match +3.0` + `Tag Overlap +1.5/tag` - `Dislike Penalties`), ensuring 100% uptime.
 
 ---
 
-## 7. Automated Verification & Testing
+## 8. Automated Verification & Testing
 
 To run the automated integration test suite:
 
@@ -269,7 +274,7 @@ python -m pytest tests/test_api.py -v
 
 ---
 
-## 8. Known Limitations & Future Roadmap
+## 9. Known Limitations & Future Roadmap
 
 1. **Candidate Pool Bounding**: For low-latency responses with Gemini Flash (~1.2s), the candidate pool is bounded to the top 20 candidate items. In a catalog with 100,000+ items, a vector database (such as pgvector or ChromaDB) would serve as a pre-filtering ANN layer before LLM re-ranking.
 2. **Multi-Item Carts & Purchases**: Currently focused on Likes and 1-5 Star Ratings as interaction signals. Future versions can incorporate "Add to Cart" and "Purchased" signals into user profiles.
@@ -278,6 +283,6 @@ python -m pytest tests/test_api.py -v
 
 ---
 
-## 9. License
+## 10. License
 
 This project is licensed under the MIT License.

@@ -5,14 +5,17 @@ import {
   Star,
   Tag,
   Sliders,
+  Users,
 } from 'lucide-react';
-import type { Product } from '../types';
+import type { Product, AlsoLikedResponse } from '../types';
+import { api } from '../services/api';
 
 interface ProductDetailsModalProps {
   product: Product | null;
   onClose: () => void;
   onLikeToggle: (productId: number, newLikedState: boolean) => Promise<void>;
   onRate: (productId: number, rating: number | null) => Promise<void>;
+  onSelectProduct?: (product: Product) => void;
 }
 
 export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
@@ -20,9 +23,12 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
   onClose,
   onLikeToggle,
   onRate,
+  onSelectProduct,
 }) => {
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [isLiking, setIsLiking] = useState(false);
+  const [alsoLiked, setAlsoLiked] = useState<AlsoLikedResponse | null>(null);
+  const [isAlsoLikedLoading, setIsAlsoLikedLoading] = useState(false);
 
   // Close on Escape key
   useEffect(() => {
@@ -40,6 +46,37 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
       document.body.style.overflow = 'unset';
     };
   }, [product, onClose]);
+
+  // Fetch also-liked products whenever the viewed product changes
+  useEffect(() => {
+    if (!product) {
+      setAlsoLiked(null);
+      return;
+    }
+
+    let isMounted = true;
+    setIsAlsoLikedLoading(true);
+
+    api
+      .getAlsoLiked(product.id, 4)
+      .then((res) => {
+        if (isMounted) {
+          setAlsoLiked(res);
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to load also-liked products:', err);
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsAlsoLikedLoading(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [product?.id]);
 
   if (!product) return null;
 
@@ -308,6 +345,78 @@ export const ProductDetailsModal: React.FC<ProductDetailsModalProps> = ({
                 </span>
               </button>
             </div>
+          </div>
+
+          {/* Also-Liked Co-Engagement Recommendations */}
+          <div className="md:col-span-2 p-6 sm:p-8 bg-slate-50/80 border-t border-slate-200">
+            <div className="flex items-center gap-2 mb-4">
+              <Users className="w-4 h-4 text-purple-600" />
+              <h3 className="text-xs uppercase tracking-wider font-bold text-slate-800">
+                {alsoLiked?.source === 'category_fallback'
+                  ? `More from ${product.category}`
+                  : 'Users who liked this also liked'}
+              </h3>
+            </div>
+
+            {isAlsoLikedLoading ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {[1, 2, 3, 4].map((i) => (
+                  <div
+                    key={i}
+                    className="bg-white p-3 rounded-2xl border border-slate-200 animate-pulse"
+                  >
+                    <div className="w-full h-24 bg-slate-100 rounded-xl mb-2" />
+                    <div className="h-3 bg-slate-200 rounded w-3/4 mb-1" />
+                    <div className="h-3 bg-slate-100 rounded w-1/2" />
+                  </div>
+                ))}
+              </div>
+            ) : alsoLiked && alsoLiked.items.length > 0 ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {alsoLiked.items.map((item) => (
+                  <div
+                    key={item.id}
+                    onClick={() => onSelectProduct?.(item)}
+                    className="group bg-white hover:bg-slate-50 border border-slate-200 hover:border-purple-300 rounded-2xl p-3 flex flex-col justify-between transition-all shadow-xs hover:shadow-sm cursor-pointer"
+                  >
+                    <div>
+                      <div className="relative w-full h-24 rounded-xl overflow-hidden mb-2 bg-slate-50 border border-slate-100 flex items-center justify-center">
+                        <img
+                          src={item.image_url || `/products/product-${item.id}.svg`}
+                          alt={item.title}
+                          className="w-full h-full object-contain p-2 group-hover:scale-105 transition-transform"
+                          onError={(e) => {
+                            const target = e.target as HTMLImageElement;
+                            const fallback = `/products/product-${item.id}.svg`;
+                            if (!target.src.endsWith(fallback)) {
+                              target.src = fallback;
+                            }
+                          }}
+                        />
+                      </div>
+                      <h4 className="text-xs font-bold text-slate-800 line-clamp-1 group-hover:text-purple-600 transition-colors">
+                        {item.title}
+                      </h4>
+                      <p className="text-xs font-extrabold text-slate-900 mt-0.5">
+                        ${item.price.toFixed(2)}
+                      </p>
+                    </div>
+
+                    {item.also_liked_by > 0 ? (
+                      <span className="mt-2 text-[10px] font-semibold text-purple-700 bg-purple-50 border border-purple-200/60 px-2 py-0.5 rounded-md inline-block text-center">
+                        Liked by {item.also_liked_by} similar shopper{item.also_liked_by > 1 ? 's' : ''}
+                      </span>
+                    ) : (
+                      <span className="mt-2 text-[10px] text-slate-400 font-medium">
+                        {item.category}
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-400">No related products found.</p>
+            )}
           </div>
         </div>
       </div>

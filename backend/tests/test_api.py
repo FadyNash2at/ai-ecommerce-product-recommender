@@ -498,5 +498,76 @@ async def test_synthetic_users_and_session_protection():
         assert good_reset_resp.json()["is_synthetic"] is False
 
 
+@pytest.mark.asyncio
+async def test_collaborative_recommendations_and_also_liked_endpoint():
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. also-liked for product 1: 200, product 1 not in items, items sorted by also_liked_by desc, source "collaborative", first item also_liked_by >= 2
+        anon_resp = await client.get("/api/products/1/also-liked?limit=4")
+        assert anon_resp.status_code == 200
+        anon_data = anon_resp.json()
+        assert anon_data["product_id"] == 1
+        assert anon_data["source"] == "collaborative"
+        items = anon_data["items"]
+        assert len(items) > 0
+        item_ids = [item["id"] for item in items]
+        assert 1 not in item_ids
+
+        also_liked_counts = [item["also_liked_by"] for item in items]
+        # Check sorted descending
+        assert also_liked_counts == sorted(also_liked_counts, reverse=True)
+        assert items[0]["also_liked_by"] >= 2
+
+        # 2. also-liked for 999999 -> 404; limit 0 -> 422
+        nf_resp = await client.get("/api/products/999999/also-liked")
+        assert nf_resp.status_code == 404
+
+        bad_limit_resp = await client.get("/api/products/1/also-liked?limit=0")
+        assert bad_limit_resp.status_code == 422
+
+        # 3. A new session that likes product 1 and calls also-liked with its X-Session-ID:
+        # counts are not inflated by its own like (compare with anonymous call)
+        user_session_id = str(uuid.uuid4())
+        await client.post(
+            "/api/products/like",
+            json={"session_id": user_session_id, "product_id": 1, "is_liked": True},
+        )
+        auth_resp = await client.get(
+            "/api/products/1/also-liked?limit=4",
+            headers={"X-Session-ID": user_session_id},
+        )
+        assert auth_resp.status_code == 200
+        auth_data = auth_resp.json()
+        auth_counts = [item["also_liked_by"] for item in auth_data["items"]]
+        assert auth_counts == also_liked_counts
+
+        # 4. Recommendations for a session that likes product 1:
+        # at least one item has candidate_source "collaborative" and also_liked_by > 0;
+        # liked/disliked products are never recommended
+        await client.post(
+            "/api/products/rate",
+            json={"session_id": user_session_id, "product_id": 3, "score": 1},
+        )  # dislike product 3
+        rec_resp = await client.get(
+            f"/api/recommendations?session_id={user_session_id}&limit=4"
+        )
+        assert rec_resp.status_code == 200
+        rec_data = rec_resp.json()
+        rec_items = rec_data["recommendations"]
+        rec_pids = [r["id"] for r in rec_items]
+
+        # Product 1 (liked) and Product 3 (disliked) must never be recommended
+        assert 1 not in rec_pids
+        assert 3 not in rec_pids
+
+        # At least one item has candidate_source == "collaborative" and also_liked_by > 0
+        has_collab = any(
+            r.get("candidate_source") == "collaborative" and r.get("also_liked_by", 0) > 0
+            for r in rec_items
+        )
+        assert has_collab, f"Expected collaborative recommendation item in: {rec_items}"
+
+
+
 
 

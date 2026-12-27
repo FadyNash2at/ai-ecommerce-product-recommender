@@ -304,6 +304,7 @@ export const App: React.FC = () => {
         onClose={() => setSelectedProduct(null)}
         onLikeToggle={handleLikeToggle}
         onRate={handleRate}
+        onSelectProduct={(p) => setSelectedProduct(p)}
       />
 
       {/* AI Recommender Output & Thought Inspector Modal */}
