@@ -2,6 +2,7 @@
 TITLE E-Commerce Product Recommender - Local Launcher
 echo ========================================================
 echo   Starting E-Commerce Product Recommender (Local Mode)
+echo   Note: Local mode uses SQLite (ecommerce.db)
 echo ========================================================
 
 :: 1. Start Backend in a new window

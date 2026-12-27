@@ -422,7 +422,7 @@ export const App: React.FC = () => {
             <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300">
               <div className="flex items-center gap-1.5">
                 <Cpu className="w-4 h-4 text-brand-400" />
-                <span>FastAPI + Gemini 1.5</span>
+                <span>FastAPI + Google Gemini</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <Database className="w-4 h-4 text-emerald-400" />
@@ -430,7 +430,7 @@ export const App: React.FC = () => {
               </div>
               <div className="flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-purple-400" />
-                <span>Zero Hallucination Grounding</span>
+                <span>Strict Catalog Grounding</span>
               </div>
             </div>
           </div>

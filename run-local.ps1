@@ -1,6 +1,7 @@
 # E-Commerce Product Recommender - Local PowerShell Launcher
 Write-Host "========================================================" -ForegroundColor Cyan
 Write-Host "  Starting E-Commerce Product Recommender (Local Mode)  " -ForegroundColor Cyan
+Write-Host "  Note: Local mode uses SQLite (ecommerce.db)           " -ForegroundColor Yellow
 Write-Host "========================================================" -ForegroundColor Cyan
 
 $projectRoot = $PSScriptRoot

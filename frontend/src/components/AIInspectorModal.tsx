@@ -348,7 +348,7 @@ export const AIInspectorModal: React.FC<AIInspectorModalProps> = ({
         <div className="p-4 border-t border-slate-800 bg-slate-900/80 flex items-center justify-between text-xs text-slate-400">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-            <span>Zero-hallucination catalog constraint enforced.</span>
+            <span>Grounded in catalog candidates; unknown IDs dropped.</span>
           </div>
           <button
             onClick={onClose}

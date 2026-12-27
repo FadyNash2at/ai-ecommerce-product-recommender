@@ -29,6 +29,7 @@ ENV/
 # Environment & Secrets (NEVER COMMIT)
 .env
 .env.*
+!.env.example
 *.env
 **/.env
 backend/.env

@@ -1,10 +1,8 @@
 import logging
 from contextlib import asynccontextmanager
-from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from app.config import settings
@@ -75,11 +73,6 @@ app.include_router(products_router, prefix=settings.API_PREFIX)
 app.include_router(interactions_router, prefix=settings.API_PREFIX)
 app.include_router(session_router, prefix=settings.API_PREFIX)
 app.include_router(recommendations_router, prefix=settings.API_PREFIX)
-
-# Serve product image assets
-STATIC_PRODUCTS_DIR = Path(__file__).parent / "static" / "products"
-if STATIC_PRODUCTS_DIR.exists():
-    app.mount("/products", StaticFiles(directory=STATIC_PRODUCTS_DIR), name="products")
 
 
 @app.get("/", tags=["System"])
