@@ -176,6 +176,15 @@ The database schema is managed using **Alembic**:
   docker compose down -v
   ```
 
+### Database Seeding & Product Synchronization
+- **Startup Seeding**: By default, mock products are inserted only when the catalog is empty (`ON CONFLICT (id) DO NOTHING`). If products already exist, startup seeding is skipped.
+- **Opt-in Catalog Sync (`SEED_SYNC_PRODUCTS`)**: Set `SEED_SYNC_PRODUCTS=true` in `.env` or Docker environment to upsert all product details from `mock_products.json` without wiping interactions.
+- **Force Re-seeding (`--force`)**:
+  ```bash
+  docker compose exec backend python -m app.seed --force
+  ```
+  > ⚠️ **WARNING**: Force re-seeding deletes all existing products from the database, which **wipes all user interactions and likes** via database `ON DELETE CASCADE`.
+
 ---
 
 ## 6. API Reference Table

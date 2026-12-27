@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session_id, get_optional_session_id
 from app.database import get_db
+from app.db_utils import ensure_session
 from app.models import Session, Interaction, Product
 from app.schemas import SessionOut, ProductOut
 
@@ -25,16 +26,13 @@ async def get_user_session(
     if not active_session_id:
         active_session_id = str(uuid.uuid4())
 
-    # Find or create session
+    # Atomically ensure session exists, then read it
+    await ensure_session(db, active_session_id)
+    await db.commit()
+
     stmt = select(Session).where(Session.id == active_session_id)
     res = await db.execute(stmt)
-    sess = res.scalar_one_or_none()
-
-    if not sess:
-        sess = Session(id=active_session_id)
-        db.add(sess)
-        await db.commit()
-        await db.refresh(sess)
+    sess = res.scalar_one()
 
     # Fetch liked products
     inter_stmt = (

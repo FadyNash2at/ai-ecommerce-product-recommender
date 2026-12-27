@@ -197,3 +197,91 @@ async def test_session_id_uuid_validation():
         assert rec_data["session_id"] == lowercase_uuid
 
 
+@pytest.mark.asyncio
+async def test_interaction_upsert_and_rating_preservation():
+    transport = httpx.ASGITransport(app=app)
+    session_id = str(uuid.uuid4())
+
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Liking the same product twice for the same session -> both 200
+        resp1 = await client.post(
+            "/api/products/like",
+            json={"session_id": session_id, "product_id": 1, "is_liked": True},
+        )
+        assert resp1.status_code == 200
+
+        resp2 = await client.post(
+            "/api/products/like",
+            json={"session_id": session_id, "product_id": 1, "is_liked": True},
+        )
+        assert resp2.status_code == 200
+
+        # GET /api/interactions/{session_id} returns exactly 1 interaction for that product
+        inter_resp = await client.get(f"/api/interactions/{session_id}")
+        assert inter_resp.status_code == 200
+        items = inter_resp.json()
+        prod_1_items = [i for i in items if i["product_id"] == 1]
+        assert len(prod_1_items) == 1
+
+        # 2. Like with rating 4, then like again without rating -> rating is still 4
+        rate_resp = await client.post(
+            "/api/products/like",
+            json={"session_id": session_id, "product_id": 2, "is_liked": True, "rating": 4},
+        )
+        assert rate_resp.status_code == 200
+        assert rate_resp.json()["rating"] == 4
+
+        re_like_resp = await client.post(
+            "/api/products/like",
+            json={"session_id": session_id, "product_id": 2, "is_liked": False},
+        )
+        assert re_like_resp.status_code == 200
+        re_like_data = re_like_resp.json()
+        assert re_like_data["rating"] == 4
+        assert re_like_data["is_liked"] is False
+
+
+@pytest.mark.asyncio
+async def test_seed_products_idempotency():
+    from sqlalchemy import select, func
+    from app.models import Product
+    from app.database import AsyncSessionLocal
+
+    async with AsyncSessionLocal() as session:
+        initial_count = (await session.execute(select(func.count(Product.id)))).scalar_one()
+
+    # Call seed_products(force=False) twice
+    count1 = await seed_products(force=False)
+    count2 = await seed_products(force=False)
+
+    async with AsyncSessionLocal() as session:
+        final_count = (await session.execute(select(func.count(Product.id)))).scalar_one()
+
+    assert count1 == initial_count
+    assert count2 == initial_count
+    assert final_count == initial_count
+
+
+@pytest.mark.asyncio
+async def test_sync_products_id_sequence(monkeypatch):
+    from unittest.mock import AsyncMock, MagicMock
+    from app.seed import sync_products_id_sequence
+    from app.database import AsyncSessionLocal
+
+    # 1. On SQLite (default local test db), sync_products_id_sequence skips safely
+    async with AsyncSessionLocal() as session:
+        assert session.bind.dialect.name == "sqlite"
+        await sync_products_id_sequence(session)
+
+    # 2. When dialect is postgresql, it executes the setval statement
+    mock_session = MagicMock()
+    mock_session.bind.dialect.name = "postgresql"
+    mock_session.execute = AsyncMock()
+
+    await sync_products_id_sequence(mock_session)
+    mock_session.execute.assert_awaited_once()
+    call_arg = mock_session.execute.await_args[0][0]
+    assert "pg_get_serial_sequence('products', 'id')" in str(call_arg)
+
+
+

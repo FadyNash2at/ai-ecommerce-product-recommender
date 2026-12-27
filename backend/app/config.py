@@ -25,6 +25,10 @@ class Settings(BaseSettings):
         default=["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173", "http://127.0.0.1:3000", "http://localhost:80"],
         description="Allowed origins for CORS"
     )
+    SEED_SYNC_PRODUCTS: bool = Field(
+        default=False,
+        description="If true, upsert products from mock_products.json on startup"
+    )
 
     @field_validator("CORS_ORIGINS", mode="before")
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:

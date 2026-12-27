@@ -1,26 +1,15 @@
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import normalize_session_id
 from app.database import get_db
-from app.models import Interaction, Product, Session
+from app.db_utils import get_insert, ensure_session
+from app.models import Interaction, Product
 from app.schemas import InteractionCreate, InteractionOut
 
 router = APIRouter(tags=["Interactions"])
-
-
-async def ensure_session_exists(session_id: str, db: AsyncSession) -> Session:
-    """Check if session exists, create one if it doesn't."""
-    stmt = select(Session).where(Session.id == session_id)
-    res = await db.execute(stmt)
-    sess = res.scalar_one_or_none()
-    if not sess:
-        sess = Session(id=session_id)
-        db.add(sess)
-        await db.flush()
-    return sess
 
 
 @router.post("/products/like", response_model=InteractionOut)
@@ -42,32 +31,34 @@ async def record_interaction(
             detail=f"Product with id {payload.product_id} not found",
         )
 
-    # Ensure session exists in DB
-    await ensure_session_exists(payload.session_id, db)
+    # Ensure session exists in DB atomically
+    await ensure_session(db, payload.session_id)
 
-    # Check for existing interaction
+    # Upsert interaction atomically on conflict
+    insert_fn = get_insert(db.bind.dialect.name)
+    ins_stmt = insert_fn(Interaction).values(
+        session_id=payload.session_id,
+        product_id=payload.product_id,
+        is_liked=payload.is_liked,
+        rating=payload.rating,
+    )
+    upsert_stmt = ins_stmt.on_conflict_do_update(
+        index_elements=["session_id", "product_id"],
+        set_={
+            "is_liked": ins_stmt.excluded.is_liked,
+            "rating": func.coalesce(ins_stmt.excluded.rating, Interaction.rating),
+        },
+    )
+    await db.execute(upsert_stmt)
+    await db.commit()
+
+    # Retrieve stored interaction and attach product for response
     inter_stmt = select(Interaction).where(
         Interaction.session_id == payload.session_id,
         Interaction.product_id == payload.product_id,
     )
     inter_res = await db.execute(inter_stmt)
-    interaction = inter_res.scalar_one_or_none()
-
-    if interaction:
-        interaction.is_liked = payload.is_liked
-        if payload.rating is not None:
-            interaction.rating = payload.rating
-    else:
-        interaction = Interaction(
-            session_id=payload.session_id,
-            product_id=payload.product_id,
-            is_liked=payload.is_liked,
-            rating=payload.rating,
-        )
-        db.add(interaction)
-
-    await db.commit()
-    await db.refresh(interaction)
+    interaction = inter_res.scalar_one()
 
     # Load product relationship for response
     interaction.product = product
