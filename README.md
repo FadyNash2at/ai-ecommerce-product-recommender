@@ -2,6 +2,7 @@
 
 > A full-stack e-commerce web application featuring dynamic, context-aware product recommendations powered by **Google Gemini Studio AI**, with persistent user sessions, interactive liking and 1–5 star ratings, collaborative filtering, and automatic PostgreSQL seeding.
 
+[![CI](https://github.com/FadyNash2at/ai-ecommerce-product-recommender/actions/workflows/ci.yml/badge.svg)](https://github.com/FadyNash2at/ai-ecommerce-product-recommender/actions/workflows/ci.yml)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI-009688.svg?style=flat&logo=fastapi)](https://fastapi.tiangolo.com)
 [![React](https://img.shields.io/badge/Frontend-React_19_TypeScript-61DAFB.svg?style=flat&logo=react)](https://react.dev)
 [![TailwindCSS](https://img.shields.io/badge/Styling-Tailwind_CSS-38B2AC.svg?style=flat&logo=tailwind-css)](https://tailwindcss.com)
@@ -87,6 +88,13 @@ docker compose -f docker-compose.test.yml down -v
 - Runs against a throwaway PostgreSQL 16 container backed by a Linux `tmpfs` RAM disk for maximum execution speed.
 - Uses a dedicated Docker Compose project name (`ecommerce-test`) so it never interferes with development containers or persistent volumes.
 - Autouse safety fixtures strictly forbid real Google GenAI client instantiation.
+
+### Continuous Integration (CI)
+
+Automated GitHub Actions workflow (`.github/workflows/ci.yml`) runs on every push and pull request to `main`:
+- **`backend-tests`**: Executes the 73 integration test cases against an ephemeral PostgreSQL container via Docker Compose with Gemini mocked.
+- **`frontend`**: Validates the React application using `npm ci`, Oxlint linting, and production TypeScript + Vite build.
+- **`docker-build`**: Builds production images, boots the full Compose stack with an ephemeral CI configuration, and runs API and static asset smoke tests.
 
 ### Stopping Services
 

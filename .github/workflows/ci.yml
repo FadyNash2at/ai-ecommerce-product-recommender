@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-tests:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run backend test suite
+        run: docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
+
+      - name: Clean up test containers
+        if: always()
+        run: docker compose -f docker-compose.test.yml down -v
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run linter
+        run: npm run lint
+
+      - name: Build frontend
+        run: npm run build
+
+  docker-build:
+    name: Docker Build & Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Create CI environment file
+        run: |
+          cp .env.example .env
+          sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci_password/' .env
+          sed -i 's/^GEMINI_API_KEY=.*/GEMINI_API_KEY=/' .env
+
+      - name: Build Docker images
+        run: docker compose build
+
+      - name: Smoke test
+        run: |
+          docker compose up -d
+
+          echo "Waiting for backend to become healthy..."
+          for i in $(seq 1 45); do
+            if docker compose ps backend | grep -q "(healthy)"; then
+              echo "Backend healthy after $((i * 2))s"
+              break
+            fi
+            sleep 2
+          done
+
+          fail() {
+            echo "::error::$1"
+            docker compose ps
+            docker compose logs --tail=100 backend frontend db
+            exit 1
+          }
+
+          docker compose ps backend | grep -q "(healthy)" || fail "Backend not healthy within 90s"
+
+          # Frontend (Nginx) starts only after the backend is healthy: retry until it accepts connections
+          curl -fsS --retry 15 --retry-delay 2 --retry-connrefused -o /dev/null http://localhost:3000/ \
+            || fail "Frontend page not reachable on :3000"
+
+          curl -fsS --retry 5 --retry-delay 2 --retry-connrefused http://localhost:3000/api/health \
+            || fail "API health check through Nginx failed"
+          echo
+
+          curl -fsS --retry 5 --retry-delay 2 -o /dev/null http://localhost:3000/products/product-1.svg \
+            || fail "Product image not served by Nginx"
+
+          echo "Smoke test passed"
+
+
+      - name: Clean up containers
+        if: always()
+        run: docker compose down -v
