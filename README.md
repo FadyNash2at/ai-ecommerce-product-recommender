@@ -219,9 +219,43 @@ All endpoints are prefixed with `/api`. Interactive documentation and testing ar
 | `POST`| `/api/products/like` | Like or unlike a product in session (rating field deprecated) | `{ "session_id": "uuid", "product_id": 1, "is_liked": true }` | `InteractionOut` |
 | `POST`| `/api/products/rate` | Rate 1-5 stars or clear rating (`score: null`) | `{ "session_id": "uuid", "product_id": 1, "score": 4 }` | `InteractionOut` |
 | `GET` | `/api/recommendations` | Fetch AI recommendations | `session_id`, `limit=4` | `RecommendationResponse` |
-| `POST`| `/api/recommendations` | POST variant for recommendations | `{ "session_id": "uuid", "limit": 4 }` | `RecommendationResponse` |
+| `POST`| `/api/recommendations` | Recommendations (stateless or session-based) | `{"product_ids": [1, 3, 7]}` and/or `{"session_id": "uuid"}`, `limit=4` (1-10) | `RecommendationResponse` |
 | `GET` | `/api/user/session` | Inspect current session, liked & rated items | `session_id` | `SessionOut` |
 | `POST`| `/api/user/session/reset`| Reset all likes and ratings for a session | `session_id` | `SessionOut` |
+
+### Stateless Recommendations Example (Brief's Contract)
+The recommendation engine accepts stateless payloads specifying explicit liked product IDs (`product_ids: [1, 3, 7]`) without requiring an active browser session:
+
+```bash
+curl -X POST http://localhost:8000/api/recommendations \
+  -H "Content-Type: application/json" \
+  -d '{"product_ids": [1, 3, 7], "limit": 3}'
+```
+
+Sample JSON response:
+```json
+{
+  "session_id": null,
+  "recommendations": [
+    {
+      "id": 2,
+      "title": "Apex Pulse Smartwatch Pro",
+      "category": "Electronics",
+      "price": 249.5,
+      "image_url": "/products/product-2.svg",
+      "rating": 4.8,
+      "reason": "Users who liked AuraSound ANC Wireless Headphones also liked this",
+      "confidence": 0.92,
+      "also_liked_by": 10,
+      "because_you_liked": [1],
+      "candidate_source": "collaborative"
+    }
+  ],
+  "based_on_product_ids": [1, 3, 7],
+  "source": "fallback_heuristic",
+  "status": "success"
+}
+```
 
 ### Interaction Signal Classification
 Likes and ratings are treated as independent behavioral signals:

@@ -4,6 +4,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from typing import List, Dict, Any, Optional, Tuple, Set
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -81,40 +82,96 @@ class GeminiRecommenderService:
     @classmethod
     async def get_recommendations(
         cls,
-        session_id: str,
-        limit: int,
-        db: AsyncSession,
+        db: AsyncSession = None,
+        limit: int = 4,
+        session_id: Optional[str] = None,
+        product_ids: Optional[List[int]] = None,
+        **kwargs,
     ) -> RecommendationResponse:
+        # Support legacy positional call (session_id, limit, db)
+        if isinstance(db, str):
+            legacy_session_id = db
+            legacy_limit = limit
+            legacy_db = kwargs.get("db", session_id)
+            db = legacy_db
+            limit = legacy_limit
+            session_id = legacy_session_id
+
         start_time = time.perf_counter()
 
-        # 1. Fetch user interactions for this session
-        inter_stmt = (
-            select(Interaction, Product)
-            .join(Product, Interaction.product_id == Product.id)
-            .where(Interaction.session_id == session_id)
-            .order_by(Interaction.updated_at.desc())
-        )
-        inter_res = await db.execute(inter_stmt)
-        all_rows = inter_res.all()
+        liked_rows: List[Tuple[Any, Product]] = []
+        disliked_rows: List[Tuple[Any, Product]] = []
+        liked_products: List[Product] = []
+        disliked_products: List[Product] = []
+        liked_ids: List[int] = []
+        disliked_ids: List[int] = []
+        session_liked_ids: List[int] = []
 
-        # Classify interactions: positive (liked or rating >= 4), negative (rating <= 2 and not liked)
-        liked_rows = [
-            (inter, prod)
-            for inter, prod in all_rows
-            if inter.is_liked or (inter.rating is not None and inter.rating >= 4)
-        ]
-        disliked_rows = [
-            (inter, prod)
-            for inter, prod in all_rows
-            if (inter.rating is not None and inter.rating <= 2) and not inter.is_liked
-        ]
+        # 1. Determine user profile: product_ids (stateless) takes precedence over session likes
+        if product_ids:
+            positive_ids = list(product_ids)
+            stmt = select(Product).where(Product.id.in_(positive_ids))
+            res = await db.execute(stmt)
+            prod_map = {p.id: p for p in res.scalars().all()}
+            liked_products = [prod_map[pid] for pid in positive_ids if pid in prod_map]
+            liked_ids = [p.id for p in liked_products]
+            liked_rows = [(SimpleNamespace(rating=None), p) for p in liked_products]
 
-        liked_products = [prod for _, prod in liked_rows]
-        disliked_products = [prod for _, prod in disliked_rows]
+            if session_id:
+                inter_stmt = (
+                    select(Interaction, Product)
+                    .join(Product, Interaction.product_id == Product.id)
+                    .where(Interaction.session_id == session_id)
+                    .order_by(Interaction.updated_at.desc())
+                )
+                inter_res = await db.execute(inter_stmt)
+                all_rows = inter_res.all()
 
-        liked_ids = [p.id for p in liked_products]
-        disliked_ids = [p.id for p in disliked_products]
-        exclude_ids = list(set(liked_ids + disliked_ids))
+                session_liked_ids = [
+                    prod.id
+                    for inter, prod in all_rows
+                    if inter.is_liked or (inter.rating is not None and inter.rating >= 4)
+                ]
+                disliked_rows = [
+                    (inter, prod)
+                    for inter, prod in all_rows
+                    if (inter.rating is not None and inter.rating <= 2) and not inter.is_liked
+                ]
+                disliked_products = [prod for _, prod in disliked_rows]
+                disliked_ids = [p.id for p in disliked_products]
+
+            exclude_ids = list(set(liked_ids + disliked_ids + session_liked_ids))
+
+        elif session_id:
+            inter_stmt = (
+                select(Interaction, Product)
+                .join(Product, Interaction.product_id == Product.id)
+                .where(Interaction.session_id == session_id)
+                .order_by(Interaction.updated_at.desc())
+            )
+            inter_res = await db.execute(inter_stmt)
+            all_rows = inter_res.all()
+
+            # Classify interactions: positive (liked or rating >= 4), negative (rating <= 2 and not liked)
+            liked_rows = [
+                (inter, prod)
+                for inter, prod in all_rows
+                if inter.is_liked or (inter.rating is not None and inter.rating >= 4)
+            ]
+            disliked_rows = [
+                (inter, prod)
+                for inter, prod in all_rows
+                if (inter.rating is not None and inter.rating <= 2) and not inter.is_liked
+            ]
+
+            liked_products = [prod for _, prod in liked_rows]
+            disliked_products = [prod for _, prod in disliked_rows]
+
+            liked_ids = [p.id for p in liked_products]
+            disliked_ids = [p.id for p in disliked_products]
+            exclude_ids = list(set(liked_ids + disliked_ids))
+        else:
+            exclude_ids = []
 
         user_profile_summary = [
             {
@@ -122,7 +179,7 @@ class GeminiRecommenderService:
                 "title": prod.title,
                 "category": prod.category,
                 "brand": getattr(prod, "brand", None),
-                "user_rating": inter.rating,
+                "user_rating": getattr(inter, "rating", None),
                 "tags": prod.tags or [],
             }
             for inter, prod in liked_rows[:8]
@@ -399,7 +456,7 @@ class GeminiRecommenderService:
     @classmethod
     def _log_ai_event(
         cls,
-        session_id: str,
+        session_id: Optional[str],
         engine: str,
         model: str,
         latency_ms: int,
@@ -407,10 +464,11 @@ class GeminiRecommenderService:
         recommendations: List[RecommendationItem],
     ):
         """Prints formatted, high-visibility log traces for the developer in terminal."""
+        sess_label = session_id[:12] if session_id else "stateless"
         lines = [
             "",
             "╭──────────────────────────────────────────────────────────────────────────╮",
-            f"│ 🤖 [AI RECOMMENDER TRACE] Session: {session_id[:12]}...                  │",
+            f"│ 🤖 [AI RECOMMENDER TRACE] Session: {sess_label:<15}                 │",
             f"│ ⚡ Engine: {engine} | Model: {model}                                     │",
             f"│ ⏱️  Round-trip Latency: {latency_ms}ms                                    │",
         ]

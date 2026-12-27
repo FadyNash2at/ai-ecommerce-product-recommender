@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from typing import List, Optional
-from pydantic import BaseModel, Field, ConfigDict, field_validator
+from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
 
 
 # -----------------------------------------------------------------------------
@@ -152,20 +152,59 @@ class AIMetadata(BaseModel):
 
 
 class RecommendationRequest(BaseModel):
-    session_id: str = Field(..., description="Active session UUID")
-    limit: Optional[int] = Field(default=4, ge=1, le=10)
+    product_ids: Optional[List[int]] = Field(
+        default=None,
+        description="Optional list of product IDs to base recommendations on (1-20 positive integers)",
+    )
+    session_id: Optional[str] = Field(
+        default=None,
+        description="Active session UUID",
+    )
+    limit: int = Field(default=4, ge=1, le=10)
 
     @field_validator("session_id")
     @classmethod
-    def validate_and_normalize_session_id(cls, v: str) -> str:
+    def validate_and_normalize_session_id(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
         try:
             return str(uuid.UUID(v)).lower()
         except (ValueError, TypeError, AttributeError):
             raise ValueError("Invalid session_id: must be a UUID")
 
+    @model_validator(mode="after")
+    def validate_payload(self) -> "RecommendationRequest":
+        if self.product_ids is not None:
+            if any(pid < 1 for pid in self.product_ids):
+                raise ValueError("product_ids must be positive integers (>= 1)")
+            # Deduplicate preserving original order
+            seen = set()
+            deduped = []
+            for pid in self.product_ids:
+                if pid not in seen:
+                    seen.add(pid)
+                    deduped.append(pid)
+            if len(deduped) > 20:
+                raise ValueError("At most 20 product_ids")
+            self.product_ids = deduped if deduped else None
+
+        if not self.product_ids and not self.session_id:
+            raise ValueError("Provide product_ids and/or session_id")
+
+        return self
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "product_ids": [1, 3, 7],
+                "limit": 4,
+            }
+        }
+    )
+
 
 class RecommendationResponse(BaseModel):
-    session_id: str
+    session_id: Optional[str] = None
     recommendations: List[RecommendationItem]
     based_on_product_ids: List[int]
     source: str = Field(..., description="'gemini', 'fallback_heuristic', or 'fallback_popularity'")

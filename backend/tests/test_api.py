@@ -568,6 +568,114 @@ async def test_collaborative_recommendations_and_also_liked_endpoint():
         assert has_collab, f"Expected collaborative recommendation item in: {rec_items}"
 
 
+@pytest.mark.asyncio
+async def test_stateless_recommendations_and_product_ids_payload(monkeypatch):
+    from sqlalchemy import select, func
+    from app.models import Session
+    from app.database import AsyncSessionLocal
+    from app.config import settings
+
+    # Ensure GEMINI_API_KEY is empty for deterministic heuristic testing
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # Check initial sessions count
+        async with AsyncSessionLocal() as session:
+            sessions_count_before = (
+                await session.execute(select(func.count(Session.id)))
+            ).scalar_one()
+
+        # 1. POST {"product_ids":[1,3,7]} -> 200; session_id is null; based_on_product_ids == [1,3,7];
+        # no recommended id in {1,3,7}; every item has id, title and a non-empty reason.
+        resp = await client.post(
+            "/api/recommendations",
+            json={"product_ids": [1, 3, 7]},
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["session_id"] is None
+        assert data["based_on_product_ids"] == [1, 3, 7]
+        recs = data["recommendations"]
+        assert len(recs) > 0
+        rec_ids = [r["id"] for r in recs]
+        for pid in [1, 3, 7]:
+            assert pid not in rec_ids
+        for r in recs:
+            assert r["id"] is not None
+            assert len(r["title"]) > 0
+            assert len(r["reason"]) > 0
+
+        # Verify stateless call created no new row in sessions
+        async with AsyncSessionLocal() as session:
+            sessions_count_after = (
+                await session.execute(select(func.count(Session.id)))
+            ).scalar_one()
+        assert sessions_count_after == sessions_count_before
+
+        # 2. POST {"product_ids":[1,1,3]} -> based_on_product_ids == [1,3]
+        dedup_resp = await client.post(
+            "/api/recommendations",
+            json={"product_ids": [1, 1, 3]},
+        )
+        assert dedup_resp.status_code == 200
+        assert dedup_resp.json()["based_on_product_ids"] == [1, 3]
+
+        # 3. POST {"product_ids":[1,999999]} -> 422 and detail mentions 999999
+        unknown_resp = await client.post(
+            "/api/recommendations",
+            json={"product_ids": [1, 999999]},
+        )
+        assert unknown_resp.status_code == 422
+        assert "999999" in str(unknown_resp.json().get("detail"))
+
+        # 4. POST {} -> 422; POST {"product_ids":[]} -> 422; POST with 21 ids -> 422; limit 11 -> 422
+        empty_resp = await client.post("/api/recommendations", json={})
+        assert empty_resp.status_code == 422
+
+        empty_list_resp = await client.post("/api/recommendations", json={"product_ids": []})
+        assert empty_list_resp.status_code == 422
+
+        too_many_resp = await client.post(
+            "/api/recommendations",
+            json={"product_ids": list(range(1, 22))},
+        )
+        assert too_many_resp.status_code == 422
+
+        bad_limit_resp = await client.post(
+            "/api/recommendations",
+            json={"product_ids": [1], "limit": 11},
+        )
+        assert bad_limit_resp.status_code == 422
+
+        # 5. Session + product_ids: the session rates product 2 with 1 star;
+        # POST {"session_id": sid, "product_ids":[1]} -> product 2 is not recommended; based_on_product_ids == [1]
+        sid = str(uuid.uuid4())
+        await client.post(
+            "/api/products/rate",
+            json={"session_id": sid, "product_id": 2, "score": 1},
+        )
+        hybrid_resp = await client.post(
+            "/api/recommendations",
+            json={"session_id": sid, "product_ids": [1]},
+        )
+        assert hybrid_resp.status_code == 200
+        hybrid_data = hybrid_resp.json()
+        assert hybrid_data["session_id"] == sid
+        assert hybrid_data["based_on_product_ids"] == [1]
+        hybrid_rec_ids = [r["id"] for r in hybrid_data["recommendations"]]
+        assert 2 not in hybrid_rec_ids
+        assert 1 not in hybrid_rec_ids
+
+        # 6. Existing session-based POST still passes
+        sess_post_resp = await client.post(
+            "/api/recommendations",
+            json={"session_id": sid, "limit": 4},
+        )
+        assert sess_post_resp.status_code == 200
+        assert sess_post_resp.json()["session_id"] == sid
+
+
 
 
 
