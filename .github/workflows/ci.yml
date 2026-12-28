@@ -89,36 +89,39 @@ jobs:
         run: |
           docker compose up -d
 
-          echo "Waiting for backend to become healthy..."
-          for i in $(seq 1 45); do
-            if docker compose ps backend | grep -q "(healthy)"; then
-              echo "Backend healthy after $((i * 2))s"
-              break
-            fi
-            sleep 2
-          done
-
           fail() {
             echo "::error::$1"
-            docker compose ps
+            docker compose ps -a
             docker compose logs --tail=100 backend frontend db
             exit 1
           }
 
+          echo "Waiting for backend to become healthy..."
+          for i in $(seq 1 45); do
+            docker compose ps backend | grep -q "(healthy)" && break
+            sleep 2
+          done
           docker compose ps backend | grep -q "(healthy)" || fail "Backend not healthy within 90s"
+          echo "Backend healthy"
 
-          # Frontend (Nginx) starts only after the backend is healthy: retry until it accepts connections
-          curl -fsS --retry 15 --retry-delay 2 --retry-connrefused -o /dev/null http://localhost:3000/ \
-            || fail "Frontend page not reachable on :3000"
+          echo "Waiting for frontend (Nginx) to serve the page..."
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost:3000/ || true)
+            [ "$code" = "200" ] && break
+            sleep 2
+          done
+          [ "$code" = "200" ] || fail "Frontend page not reachable on :3000 (last status: ${code:-none})"
+          echo "Frontend reachable"
 
-          curl -fsS --retry 5 --retry-delay 2 --retry-connrefused http://localhost:3000/api/health \
+          curl -fsS --retry 5 --retry-delay 2 --retry-all-errors http://localhost:3000/api/health \
             || fail "API health check through Nginx failed"
           echo
 
-          curl -fsS --retry 5 --retry-delay 2 -o /dev/null http://localhost:3000/products/product-1.svg \
+          curl -fsS --retry 5 --retry-delay 2 --retry-all-errors -o /dev/null http://localhost:3000/products/product-1.svg \
             || fail "Product image not served by Nginx"
 
           echo "Smoke test passed"
+
 
 
       - name: Clean up containers
