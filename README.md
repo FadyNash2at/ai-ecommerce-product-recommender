@@ -10,6 +10,9 @@
 [![Gemini](https://img.shields.io/badge/AI_Engine-Google_Gemini_Studio-8E75B2.svg?style=flat&logo=google)](https://aistudio.google.com)
 [![Docker](https://img.shields.io/badge/Orchestration-Docker_Compose_v2-2496ED.svg?style=flat&logo=docker)](https://www.docker.com)
 
+**Live demo:** https://ecommerce-frontend-5286.onrender.com  
+*(free tier: the first load after ~15 minutes of inactivity can take about a minute while the backend wakes up)*
+
 ---
 
 ## 1. Project Summary
@@ -199,7 +202,7 @@ Deploy NovaCommerce to a public Linux server with automatic Let's Encrypt HTTPS 
 
 ### Deploying on Render (free tier)
 
-Deploy NovaCommerce directly to [Render.com](https://render.com) using the included Infrastructure-as-Code Blueprint (`render.yaml`):
+Deploy NovaCommerce directly to [Render.com](https://render.com) using the included Infrastructure-as-Code Blueprint (`render.yaml`). A live deployment is available at [https://ecommerce-frontend-5286.onrender.com](https://ecommerce-frontend-5286.onrender.com).
 
 - **Architecture**:
   ```
