@@ -552,7 +552,6 @@ Collaborative filtering requires a population of user sessions to establish co-e
 4. **Gemini Free-Tier Rate Limits**: Google AI Studio's free tier imposes queries-per-minute (QPM) thresholds. The backend gracefully catches HTTP 429 responses and triggers its 60-second cooldown, but frequent rapid manual refreshes will temporarily serve heuristic fallback suggestions.
 5. **Specification Terminology Mapping**: The project brief references "saved itineraries". In this e-commerce context, this has been implemented as saved shopping sessions and paginated recommendation history logs (`/api/user/session/history`).
 6. **Local Development Exposure**: Not production-hardened yet: no HTTPS, backend port 8000 and the database port (127.0.0.1) are published for local development.
-7. **Known Open Bug**: *Refresh button may still display a cached result (under investigation)*.
 
 ---
 
@@ -574,5 +573,5 @@ Collaborative filtering requires a population of user sessions to establish co-e
 | `GEMINI_TIMEOUT_SECONDS` | `10.0` | Backend | Timeout threshold in seconds for Gemini API network calls. |
 | `GEMINI_COOLDOWN_SECONDS`| `60` | Backend | Cooldown period in seconds following an HTTP 429 rate limit error. |
 | `DEBUG_AI` | `false` | Backend | If `true`, includes raw prompt text and LLM JSON output in recommendation metadata. |
-| `CORS_ORIGINS` | `http://localhost:3000,...` | Backend | Comma-separated list of allowed origins for cross-origin requests. |
+| `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173` | Backend | Comma-separated list of allowed origins for cross-origin requests. Read from `.env`. |
 | `VITE_API_BASE_URL`| `""` | Frontend *(Docker: empty)*| API base URL for frontend fetch calls (leave empty when proxied via Nginx). |

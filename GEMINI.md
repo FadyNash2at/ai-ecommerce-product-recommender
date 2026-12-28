@@ -21,4 +21,6 @@ Stack (fixed, do not change): FastAPI (Python 3.12, async SQLAlchemy 2.0, Pydant
 - NEVER read, create, modify, rename or delete any `.env` file (root or backend/). Only `.env.example` may be edited.
 - Never print, log or echo environment variable values.
 - Never change the corporate CA block in the Dockerfiles: backend uses `COPY certs/ /usr/local/share/ca-certificates/corp/` + `update-ca-certificates`; frontend uses `NODE_EXTRA_CA_CERTS` from `frontend/certs/`. Do not rename or move the `certs/` folders.
+- Never change POSTGRES_USER, POSTGRES_PASSWORD or POSTGRES_DB defaults in any docker-compose file. `.env.example` keeps `POSTGRES_USER=postgres` and `POSTGRES_DB=ecommerce` as placeholders.
+- The backend service in docker-compose.yml must always build `target: runtime`. Never reorder the Dockerfile stages.
 
