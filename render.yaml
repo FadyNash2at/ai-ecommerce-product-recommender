@@ -1,0 +1,58 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Free plan: backend sleeps after 15 min idle; free Postgres expires after 30 days.
+databases:
+  - name: ecommerce-db
+    plan: free
+    region: frankfurt
+    databaseName: ecommerce
+    user: ecommerce
+    postgresMajorVersion: "16"
+
+services:
+  - type: web
+    name: ecommerce-backend
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ecommerce-db
+          property: connectionString
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: DEBUG_AI
+        value: "false"
+      - key: SEED_SYNTHETIC_USERS
+        value: "true"
+      - key: CORS_ORIGINS
+        value: https://ecommerce-frontend.onrender.com
+
+  - type: web
+    name: ecommerce-frontend
+    runtime: static
+    buildCommand: cd frontend && npm ci && npm run build
+    staticPublishPath: frontend/dist
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_API_BASE_URL
+        value: ""
+    headers:
+      - path: /api/*
+        name: Cache-Control
+        value: no-store
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://ecommerce-backend.onrender.com/api/*
+      - type: rewrite
+        source: /*
+        destination: /index.html

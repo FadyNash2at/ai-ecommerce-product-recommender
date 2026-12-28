@@ -1,5 +1,6 @@
 from typing import List, Union
 import os
+from urllib.parse import urlsplit, parse_qsl, urlencode, urlunsplit
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, field_validator
 
@@ -57,6 +58,23 @@ class Settings(BaseSettings):
         default=False,
         description="If true, expose raw prompt and LLM response in AI metadata"
     )
+
+    @field_validator("DATABASE_URL", mode="before")
+    def normalize_database_url(cls, v: str) -> str:
+        if not isinstance(v, str) or v.startswith("sqlite"):
+            return v
+        parsed = urlsplit(v)
+        scheme = parsed.scheme
+        if scheme in ("postgres", "postgresql"):
+            scheme = "postgresql+asyncpg"
+
+        query_params = parse_qsl(parsed.query, keep_blank_values=True)
+        filtered_params = [
+            (k, val) for k, val in query_params if k not in ("sslmode", "channel_binding")
+        ]
+        new_query = urlencode(filtered_params)
+
+        return urlunsplit((scheme, parsed.netloc, parsed.path, new_query, parsed.fragment))
 
     @field_validator("CORS_ORIGINS", mode="before")
     def assemble_cors_origins(cls, v: Union[str, List[str]]) -> List[str]:

@@ -197,6 +197,36 @@ Deploy NovaCommerce to a public Linux server with automatic Let's Encrypt HTTPS 
     gunzip -c backups/<file>.sql.gz | docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
     ```
 
+### Deploying on Render (free tier)
+
+Deploy NovaCommerce directly to [Render.com](https://render.com) using the included Infrastructure-as-Code Blueprint (`render.yaml`):
+
+- **Architecture**:
+  ```
+  Client Browser -> Render Static Site (ecommerce-frontend)
+                 -> /api/* rewrite (same-origin, no CORS needed)
+                 -> Render Docker Web Service (ecommerce-backend :8000)
+                 -> Render PostgreSQL Database (ecommerce-db :5432)
+  ```
+  The frontend is hosted as a high-performance static site (`frontend/dist`), while the backend runs as a containerized web service connected to a managed PostgreSQL instance. Nginx is not used on Render; path routing is handled by Render's built-in static rewrite rules (`/api/*` -> backend URL, `/*` -> `/index.html`), keeping all client API requests same-origin.
+
+- **Blueprint Deployment Steps**:
+  1. Push your repository to GitHub or GitLab.
+  2. In the Render Dashboard, click **New** -> **Blueprint**.
+  3. Connect your repository and select the repository branch. Render parses `render.yaml` and detects the database and two web services.
+  4. Enter your `GEMINI_API_KEY` when prompted under environment variables (it is marked `sync: false` for secret safety).
+  5. Click **Apply** to provision the database, build the Docker backend image, compile the frontend, and deploy all services.
+
+- **Service URL Suffixes**:
+  Render assigns URLs based on service names (e.g. `ecommerce-frontend.onrender.com` and `ecommerce-backend.onrender.com`). If Render appends random suffixes to your service names (e.g. `ecommerce-backend-abc1.onrender.com`), update:
+  - The static site rewrite destination in `render.yaml` or the Render Dashboard under **Redirects/Rewrites** to point to the actual backend URL.
+  - The `CORS_ORIGINS` environment variable on the backend service to match your actual frontend URL.
+
+- **Free-Tier Limits & Considerations**:
+  - **15-Minute Idle Sleep**: Free web services spin down after 15 minutes of inactivity. Incoming requests will trigger a cold start taking ~1 minute.
+  - **30-Day Free Database Expiry**: Render's free PostgreSQL instance expires after 30 days and does not include automated backups or persistence beyond the trial.
+  - **No Nginx Rate Limiting**: Nginx is omitted in Render static hosting, so the Nginx rate-limiting rules (`/api/recommendations` 20 r/m, `/api/*` 10 r/s) do not apply.
+
 ---
 
 ## 4. API Routes and Usage
@@ -640,3 +670,4 @@ Collaborative filtering requires a population of user sessions to establish co-e
 | `VITE_API_BASE_URL`| `""` | Frontend *(Docker: empty)*| API base URL for frontend fetch calls (leave empty when proxied via Nginx). |
 | `DOMAIN` | `""` | Caddy, Backend CORS *(prod)* | Public domain name for Caddy automatic HTTPS and backend CORS headers (e.g. `myshop.duckdns.org`). |
 | `ACME_EMAIL` | `""` | Caddy *(prod)* | Email address for Let's Encrypt automated TLS certificate renewal notifications. |
+| `PORT` | `8000` | Backend *(Render)* | Server port set by Render; defaults to 8000. |

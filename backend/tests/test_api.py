@@ -8,7 +8,7 @@ from sqlalchemy import select, func, text
 from app.main import app
 from app.database import AsyncSessionLocal
 from app.models import Product, Session, Interaction, RecommendationLog
-from app.config import settings
+from app.config import settings, Settings
 from app.seed import seed_products, sync_products_id_sequence, seed_synthetic_users
 from app.schemas import RecommendationItem
 from app.services.cache import recommendation_cache
@@ -23,6 +23,22 @@ from app.services.recommender import (
 # =============================================================================
 # Area 1: Products & Database Migrations
 # =============================================================================
+
+@pytest.mark.parametrize(
+    "raw_url, expected_url",
+    [
+        ("postgres://u:p@h:5432/db", "postgresql+asyncpg://u:p@h:5432/db"),
+        ("postgresql://u:p@h/db", "postgresql+asyncpg://u:p@h/db"),
+        ("postgresql://u:p@h/db?sslmode=require", "postgresql+asyncpg://u:p@h/db"),
+        ("postgresql+asyncpg://u:p@h/db", "postgresql+asyncpg://u:p@h/db"),
+        ("sqlite+aiosqlite:///./x.db", "sqlite+aiosqlite:///./x.db"),
+    ],
+)
+def test_database_url_normalization(raw_url: str, expected_url: str):
+    """Verify DATABASE_URL validator normalizes postgres schemes and strips libpq query parameters."""
+    cfg = Settings(DATABASE_URL=raw_url)
+    assert cfg.DATABASE_URL == expected_url
+
 
 @pytest.mark.asyncio
 async def test_alembic_migrations_at_head():
