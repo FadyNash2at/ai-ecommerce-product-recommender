@@ -32,7 +32,7 @@ services:
       - key: SEED_SYNTHETIC_USERS
         value: "true"
       - key: CORS_ORIGINS
-        value: https://ecommerce-frontend.onrender.com
+        value: https://ecommerce-frontend-5286.onrender.com
 
   - type: web
     name: ecommerce-frontend
@@ -52,7 +52,7 @@ services:
     routes:
       - type: rewrite
         source: /api/*
-        destination: https://ecommerce-backend.onrender.com/api/*
+        destination: https://ecommerce-backend-em6g.onrender.com/api/*
       - type: rewrite
         source: /*
         destination: /index.html
