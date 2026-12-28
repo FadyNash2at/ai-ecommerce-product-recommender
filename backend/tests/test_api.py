@@ -694,6 +694,27 @@ async def test_stateless_recommendations_log_has_null_session_id(client: httpx.A
         ).scalars().all()
         assert len(null_sess_logs) >= 1
 
+@pytest.mark.asyncio
+async def test_recommendations_unknown_session_logs_stateless(client: httpx.AsyncClient):
+    """An unknown session gets recommendations and the run is logged as stateless
+    (no foreign key violation, no session row created as a side effect)."""
+    ghost = str(uuid.uuid4())
+
+    resp = await client.get("/api/recommendations?limit=4", headers={"X-Session-ID": ghost})
+    assert resp.status_code == 200
+    assert len(resp.json()["recommendations"]) > 0
+
+    async with AsyncSessionLocal() as db:
+        sessions = await db.scalar(
+            select(func.count()).select_from(Session).where(Session.id == ghost)
+        )
+        stateless_logs = await db.scalar(
+            select(func.count()).select_from(RecommendationLog).where(RecommendationLog.session_id.is_(None))
+        )
+
+    assert sessions == 0           # no session row created
+    assert stateless_logs >= 1     # the run is still recorded, without a session
+
 
 @pytest.mark.asyncio
 async def test_list_client_sessions_requires_client_id_header(client: httpx.AsyncClient):

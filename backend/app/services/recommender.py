@@ -697,11 +697,17 @@ class GeminiRecommenderService:
             return
         try:
             if session_id:
-                await db.execute(
+                result = await db.execute(
                     update(Session)
                     .where(Session.id == session_id)
                     .values(last_seen_at=func.now())
                 )
+                if result.rowcount == 0:
+                    # Unknown session (never created via POST /api/user/session):
+                    # store the run as stateless instead of violating the foreign key.
+                    logger.debug("Recommendation log stored without session: session %s not found", session_id[:8])
+                    session_id = None
+
             items_payload = [
                 {
                     "id": r.id,

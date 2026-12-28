@@ -73,6 +73,15 @@ jobs:
           sed -i 's/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=ci_password/' .env
           sed -i 's/^GEMINI_API_KEY=.*/GEMINI_API_KEY=/' .env
 
+      - name: Validate production compose config
+        run: DOMAIN=ci.example.com ACME_EMAIL=ci@example.com docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+
+      - name: Validate Caddyfile
+        run: |
+          docker run --rm -e DOMAIN=ci.example.com -e ACME_EMAIL=ci@example.com \
+            -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+
       - name: Build Docker images
         run: docker compose build
 

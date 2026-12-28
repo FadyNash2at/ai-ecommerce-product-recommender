@@ -134,6 +134,69 @@ For rapid offline development, native launcher scripts are provided. Local mode 
   npm run dev
   ```
 
+### Production Deployment
+
+Deploy NovaCommerce to a public Linux server with automatic Let's Encrypt HTTPS via Caddy reverse proxy, rate-limited API access, and internal-only application services.
+
+- **Architecture**:
+  ```
+  Internet -> Caddy (:80 / :443, automatic Let's Encrypt HTTPS)
+             -> frontend (Nginx :80 internal)
+             -> /api -> backend (:8000 internal)
+             -> db (:5432 internal)
+  ```
+  Only Caddy publishes ports to the host network (`80` and `443`). The backend (8000), database (5432), and interactive FastAPI Swagger `/docs` are completely private and inaccessible from the public Internet.
+
+- **Requirements**:
+  - A Linux host running Docker Engine and Docker Compose v2.24+ (required for `!reset`).
+  - A registered domain name or free dynamic DNS hostname (e.g., `myshop.duckdns.org`) with DNS A/AAAA records pointing to the server's public IP.
+  - Inbound firewall ports `80` (HTTP) and `443` (HTTPS) open.
+
+- **Server `.env` Configuration**:
+  Configure production values and secure file permissions:
+  ```bash
+  cp .env.example .env
+  chmod 600 .env
+  ```
+  Required environment variables:
+  - `DOMAIN`: Your public domain pointing to the host (e.g., `shop.example.com`). Caddy issues certificates for this domain and the backend sets `CORS_ORIGINS` to `https://${DOMAIN}`.
+  - `ACME_EMAIL`: Your email address for Let's Encrypt TLS certificate expiration and maintenance notices.
+  - `POSTGRES_PASSWORD`: A cryptographically secure secret (generate with `openssl rand -base64 32`).
+  - `GEMINI_API_KEY`: A production Google Gemini API key from AI Studio.
+  - `DEBUG_AI`: Set to `false` (enforced by `docker-compose.prod.yml`).
+  - Leave `certs/` empty (cloud servers do not require corporate root CA injection).
+
+- **Start Production Stack**:
+  ```bash
+  docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+  ```
+
+- **Zero-Downtime Updates & Rollbacks**:
+  - **Update**: Pull latest code and re-deploy:
+    ```bash
+    git pull && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+    ```
+  - **Rollback**: Check out a previous tag/commit and re-deploy:
+    ```bash
+    git checkout v1.0 && docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+    ```
+
+- **Nginx Rate Limiting**:
+  - `/api/recommendations`: Limited to **20 requests/minute** per client IP (burst of 10 with `nodelay`).
+  - General `/api/*`: Limited to **10 requests/second** per client IP (burst of 40 with `nodelay`).
+  - Exceeding limits triggers an `HTTP 429 Too Many Requests` response, cleanly displayed in the React UI with user-friendly toast notifications.
+
+- **Automated Database Backups & Restore**:
+  - **Daily Backup Script**: `./deploy/backup.sh` runs `pg_dump`, compresses output with `gzip` to `backups/ecommerce_YYYY-MM-DD_HHMM.sql.gz`, and automatically prunes backups older than 14 days.
+  - **Crontab Example** (runs daily at 03:00 UTC):
+    ```cron
+    0 3 * * * /path/to/app/deploy/backup.sh >> /path/to/app/backups/backup.log 2>&1
+    ```
+  - **Database Restore** (*overwrites existing database*):
+    ```bash
+    gunzip -c backups/<file>.sql.gz | docker compose -f docker-compose.yml -f docker-compose.prod.yml exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+    ```
+
 ---
 
 ## 4. API Routes and Usage
@@ -575,3 +638,5 @@ Collaborative filtering requires a population of user sessions to establish co-e
 | `DEBUG_AI` | `false` | Backend | If `true`, includes raw prompt text and LLM JSON output in recommendation metadata. |
 | `CORS_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173` | Backend | Comma-separated list of allowed origins for cross-origin requests. Read from `.env`. |
 | `VITE_API_BASE_URL`| `""` | Frontend *(Docker: empty)*| API base URL for frontend fetch calls (leave empty when proxied via Nginx). |
+| `DOMAIN` | `""` | Caddy, Backend CORS *(prod)* | Public domain name for Caddy automatic HTTPS and backend CORS headers (e.g. `myshop.duckdns.org`). |
+| `ACME_EMAIL` | `""` | Caddy *(prod)* | Email address for Let's Encrypt automated TLS certificate renewal notifications. |

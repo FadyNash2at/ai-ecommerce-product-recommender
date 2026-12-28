@@ -1,0 +1,48 @@
+# Production override. Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# Requires Docker Compose v2.24+ (for !reset).
+# Only Caddy publishes ports (80/443). Backend, database and frontend are internal.
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  db:
+    ports: !reset []
+    logging: *default-logging
+
+  backend:
+    ports: !reset []
+    environment:
+      CORS_ORIGINS: https://${DOMAIN:?Set DOMAIN in .env}
+      DEBUG_AI: "false"
+    logging: *default-logging
+
+  frontend:
+    ports: !reset []
+    logging: *default-logging
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: ecommerce_caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+    logging: *default-logging
+
+volumes:
+  caddy_data:
+  caddy_config:
